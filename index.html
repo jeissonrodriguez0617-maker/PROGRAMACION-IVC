@@ -2576,6 +2576,7 @@
                     <button onclick="window._mostrarSeccion('gestionEquipos'); window._sbActivo(this); if(typeof window.refrescarGestionEquipos==='function'){ window.refrescarGestionEquipos(); }" class="_sb-item">🛡️ Equipos de Disponibilidad</button>
                     <button onclick="window.abrirRestricciones()" class="_sb-item">🚫 Restricciones de Contratistas</button>
                     <button onclick="window.abrirGestionContratistas()" class="_sb-item">👥 Gestión de Contratistas</button>
+                    <button onclick="window.descargarListadoContratistas()" class="_sb-item">⬇️ Descargar listado de contratistas</button>
                     <button onclick="window.mostrarEncuesta()" class="_sb-item">📊 Encuesta Disponibilidad</button>
                     <button onclick="window.abrirImportarExcel()" class="_sb-item">📥 Importar Excel</button>
                     <button onclick="window.abrirLimpieza()" class="_sb-item">🧹 Limpieza de datos</button>
@@ -5262,6 +5263,83 @@
             window._contrLimpiarForm();
             window._contrRender();
             modal.style.display = 'flex';
+        };
+
+        // ── Descargar listado completo de contratistas (Excel) ──
+        window.descargarListadoContratistas = async function() {
+            if (CONTRATISTAS_PIN && !_contrPinOk) {
+                var pin = prompt('🔒 Ingresa el PIN para descargar el listado de contratistas:');
+                if (pin === null) return;
+                if (String(pin).trim() !== CONTRATISTAS_PIN) { alert('PIN incorrecto.'); return; }
+                _contrPinOk = true;
+            }
+            var ROLES = { profesional: 'Profesional', gestor: 'Gestor', tecnico: 'Técnico' };
+            var filas = [];
+            ['profesional','gestor','tecnico'].forEach(function(cat) {
+                (personalData[cat] || []).forEach(function(p) {
+                    var sn = sanitize(p.nombre), eqs = [];
+                    EQUIPOS_IVC.forEach(function(eq) {
+                        var nombreEq = eq.nombre.replace(/^IVC /, '');
+                        if (eq.referente && sanitize(eq.referente) === sn) eqs.push(nombreEq + ' (Referente)');
+                        else if ((eq.miembros || []).some(function(m) { return sanitize(m) === sn; })) eqs.push(nombreEq + ' (Miembro)');
+                    });
+                    filas.push([p.nombre, ROLES[cat], p.celular || '', p.enEncuesta !== false ? 'Sí' : 'No', eqs.join('; ')]);
+                });
+            });
+            filas.sort(function(a, b) { return a[0].localeCompare(b[0], 'es'); });
+            if (!filas.length) { alert('No hay contratistas para descargar.'); return; }
+            var cab = ['N°', 'Nombre', 'Rol', 'Celular', 'En encuesta', 'Equipos'];
+            var datos = filas.map(function(f, i) { return [i + 1].concat(f); });
+            var hoy = new Date().toISOString().split('T')[0];
+            var nombreArch = 'Listado_Contratistas_IVC_' + hoy;
+
+            try {
+                if (!window.XLSXStyle) {
+                    await new Promise(function(res, rej) {
+                        var s = document.createElement('script');
+                        s.src = 'https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js';
+                        s.onload = res;
+                        s.onerror = function() {
+                            var s2 = document.createElement('script');
+                            s2.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+                            s2.onload = function() { window.XLSXStyle = window.XLSX; res(); };
+                            s2.onerror = rej;
+                            document.head.appendChild(s2);
+                        };
+                        document.head.appendChild(s);
+                    });
+                    window.XLSXStyle = window.XLSXStyle || window.XLSX;
+                }
+                var XS = window.XLSXStyle;
+                var ws = XS.utils.aoa_to_sheet([cab].concat(datos));
+                ws['!cols'] = [{wch:5},{wch:30},{wch:14},{wch:14},{wch:12},{wch:60}];
+                ws['!autofilter'] = { ref: 'A1:F' + (datos.length + 1) };
+                for (var c = 0; c < cab.length; c++) {
+                    var ref = XS.utils.encode_cell({ r: 0, c: c });
+                    if (ws[ref]) ws[ref].s = {
+                        font: { bold: true, color: { rgb: 'FFFFFF' } },
+                        fill: { fgColor: { rgb: '1E3A8A' } },
+                        alignment: { horizontal: 'center', vertical: 'center' }
+                    };
+                }
+                // Celular como texto para no perder formato
+                for (var r = 1; r <= datos.length; r++) {
+                    var rc = XS.utils.encode_cell({ r: r, c: 4 });
+                    if (ws[rc]) { ws[rc].t = 's'; ws[rc].v = String(ws[rc].v); }
+                }
+                var wb = XS.utils.book_new();
+                XS.utils.book_append_sheet(wb, ws, 'Contratistas');
+                XS.writeFile(wb, nombreArch + '.xlsx');
+            } catch (e) {
+                // Respaldo: CSV (si no carga la librería de Excel)
+                console.warn('Excel no disponible, se descarga CSV:', e);
+                var esc = function(v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+                var csv = '\uFEFF' + [cab].concat(datos).map(function(f) { return f.map(esc).join(';'); }).join('\r\n');
+                var a = document.createElement('a');
+                a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+                a.download = nombreArch + '.csv';
+                document.body.appendChild(a); a.click(); a.remove();
+            }
         };
 
         window.cerrarGestionContratistas = function() {
