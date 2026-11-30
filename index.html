@@ -15418,29 +15418,18 @@
             if (!fecha) { body.innerHTML = ''; return; }
             var hDesde = document.getElementById('qhDesde').value || '';
             var hHasta = document.getElementById('qhHasta').value || '';
-            var verOp = document.getElementById('qhVerOp').checked;
-            var verOtras = document.getElementById('qhVerOtras').checked;
-            var verPerm = document.getElementById('qhVerPerm').checked;
-            var verLib = document.getElementById('qhVerLibres').checked;
-            var _chkR = document.getElementById('qhVerRest'), verRest = !_chkR || _chkR.checked;
-            var _chkD = document.getElementById('qhVerDisp'), verDisp = !_chkD || _chkD.checked;
-            var dispSet = getDisponiblesSemana(fecha);   // equipo de disponibilidad semanal de esa fecha
-            function esDisp(nombre) { return dispSet.has(sanitize(String(nombre).split(' · ')[0])); }
-            function dtag(nombre) { return esDisp(nombre) ? ' · DISP. SEMANAL' : ''; }
             var sel = window._qhSel, haySel = Object.keys(sel).length > 0;
+            function nh(h) { var m = String(h || '').match(/^(\d{1,2}):(\d{2})/); return m ? m[1].padStart(2,'0') + ':' + m[2] : ''; }
             function solapa(op) {
                 if (!hDesde && !hHasta) return true;
-                function nh(h) { var m = String(h || '').match(/^(\d{1,2}):(\d{2})/); return m ? m[1].padStart(2,'0') + ':' + m[2] : ''; }
                 var ini = nh(op.horaInicio), fin = nh(op.horaFin) || ini;
                 if (!ini) return true;
                 if (hHasta && ini > hHasta) return false;
                 if (hDesde && fin < hDesde) return false;
                 return true;
             }
-            var enOp = {}, enOtras = {}, permisos = {};
-            var delDia = operativos.filter(function(op) {
-                return op.fecha === fecha && !(op.estado && String(op.estado).toUpperCase() === 'CANCELADO');
-            });
+            function activo(op) { return !(op.estado && String(op.estado).toUpperCase() === 'CANCELADO'); }
+            var delDia = operativos.filter(function(op) { return op.fecha === fecha && activo(op); });
             var todos = {};
             ['profesional','gestor','tecnico'].forEach(function(cat) {
                 (personalData[cat] || []).forEach(function(p) {
@@ -15448,127 +15437,72 @@
                     if (san && !todos[san]) todos[san] = { nombre: p.nombre, rol: cat.charAt(0).toUpperCase() + cat.slice(1) };
                 });
             });
+            var acts = {}, permiso = {}, reacHoy = {}, reacSem = {};
             delDia.forEach(function(op) {
                 var hora = (op.horaInicio || '') + (op.horaFin ? '-' + op.horaFin : '');
                 var etiqueta = (op.tipoIVC || 'Actividad') + (hora ? ' (' + hora + ')' : '');
-                var enHorario = solapa(op);
-                var tSan = sanitize(op.tipoIVC || '');
-                var esOpPuro = esOperativoCompleto(op.tipoIVC) || tSan.indexOf('IVC ') === 0;
-                var esOtra = !esOpPuro && (esReunionOCapacitacion(op.tipoIVC) || tSan.indexOf('SUPERVIS') >= 0 ||
-                    tSan.indexOf('REACCI') >= 0 || tSan.indexOf('DISPONIB') >= 0);
-                var destino = esOtra ? enOtras : enOp;
+                var esReac = _esReaccionTipo(op.tipoIVC);
                 _asignadosOp(op).forEach(function(p) {
                     if (!todos[p.san]) todos[p.san] = { nombre: p.nombre, rol: p.rol };
-                    var v = getAsistVal(op, p.nombre);
-                    if (v === 'PERMISO') {
-                        permisos[p.san] = { nombre: p.nombre, motivo: 'Permiso registrado en ' + etiqueta, asist: true };
-                        return;
-                    }
-                    if (!enHorario) return;
-                    if (!destino[p.san]) destino[p.san] = { nombre: p.nombre, rol: p.rol, acts: [] };
-                    destino[p.san].acts.push(etiqueta);
+                    if (esReac) reacHoy[p.san] = true;
+                    if (getAsistVal(op, p.nombre) === 'PERMISO') { permiso[p.san] = 'Permiso registrado en ' + etiqueta; return; }
+                    if (!solapa(op)) return;
+                    (acts[p.san] = acts[p.san] || []).push(etiqueta);
                 });
             });
-            Object.keys(todos).forEach(function(san) {
-                if (permisos[san]) return;
-                var r = verificarRestriccion(todos[san].nombre, fecha, hDesde || '');
-                if (!r.bloqueado && hHasta) r = verificarRestriccion(todos[san].nombre, fecha, hHasta);
-                if (!r.bloqueado) return;
-                // Si está asignado a una actividad en ese horario, se muestra ahí con alerta (no se oculta)
-                var asignado = enOp[san] || enOtras[san];
-                var extra = '';
-                if (enOp[san]) { enOp[san].alerta = r.motivo; extra += ' · ⚠️ asignado a operativo: ' + enOp[san].acts.join(' | '); }
-                if (enOtras[san]) { enOtras[san].alerta = r.motivo; extra += ' · asignado a: ' + enOtras[san].acts.join(' | '); }
-                permisos[san] = { nombre: todos[san].nombre, motivo: r.motivo + extra };
+            // Equipo de reacción en la semana (lun-vie) de la fecha elegida
+            var sem = _semanaLV(fecha);
+            var DIAS = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
+            operativos.forEach(function(op) {
+                if (!op.fecha || op.fecha < sem[0] || op.fecha > sem[1] || op.fecha === fecha) return;
+                if (!activo(op) || !_esReaccionTipo(op.tipoIVC)) return;
+                var dd = new Date(op.fecha + 'T12:00:00');
+                _asignadosOp(op).forEach(function(p) {
+                    var l = (reacSem[p.san] = reacSem[p.san] || []);
+                    var t = DIAS[dd.getDay()] + ' ' + dd.getDate();
+                    if (l.indexOf(t) < 0) l.push(t);
+                });
             });
-            Object.keys(permisos).forEach(function(san) { if (permisos[san].asist) { delete enOp[san]; delete enOtras[san]; } });
             window._qhArmarLista(todos);
-            function ok(san) { return !haySel || sel[san]; }
-            var enOpArr = Object.keys(enOp).filter(ok).map(function(k) { return enOp[k]; });
-            var otrasArr = Object.keys(enOtras).filter(ok).map(function(k) { return enOtras[k]; });
-            var permArr = Object.keys(permisos).filter(ok).map(function(k) { return permisos[k]; });
-            var libres = Object.keys(todos).filter(function(san) { return ok(san) && !enOp[san] && !enOtras[san] && !permisos[san]; })
-                .map(function(san) { return todos[san]; });
-            var dispArr = Array.from(dispSet).filter(ok).map(function(san) {
-                var t = todos[san], nombre = t ? t.nombre : san, estado;
-                if (permisos[san]) estado = '🚫 No disponible: ' + permisos[san].motivo;
-                else if (enOp[san]) estado = '🛰️ En operativo: ' + enOp[san].acts.join(' | ');
-                else if (enOtras[san]) estado = '🗂️ En: ' + enOtras[san].acts.join(' | ');
-                else estado = '✅ Sin actividad hoy';
-                return { nombre: nombre, rol: t ? t.rol : '', estado: estado };
-            });
-            var cmp = function(a,b){ return a.nombre.localeCompare(b.nombre); };
-            dispArr.sort(cmp);
-            enOpArr.sort(cmp); otrasArr.sort(cmp); permArr.sort(cmp); libres.sort(cmp);
-            var _rc = {};
-            function rget(nombre) { var k = sanitize(nombre); return _rc[k] || (_rc[k] = window._qhRestr(nombre, fecha)); }
-            function _tx(x) { return x.i + ' ' + x.t; }
-            // modo 'sem' = solo semana (en "No disponibles" el motivo del día ya aparece arriba)
-            function rhtml(nombre, modo) {
-                if (!verRest) return '';
-                var r = rget(nombre), h = '';
-                if (modo !== 'sem' && r.hoy.length)
-                    h += '<div style="color:#b91c1c;font-size:.76rem;margin-top:2px;"><b>🚫 Hoy:</b> ' + r.hoy.map(function(x) { return _cEsc(_tx(x)); }).join(' · ') + '</div>';
-                if (r.semana.length)
-                    h += '<div style="color:#92400e;font-size:.76rem;margin-top:1px;"><b>📅 Semana:</b> ' + r.semana.map(function(d) {
-                        return '<b>' + _cEsc(d.d) + (d.hoy ? ' (hoy)' : '') + ':</b> ' + d.items.map(function(x) { return _cEsc(_tx(x)); }).join(', ');
-                    }).join(' · ') + '</div>';
-                return h;
-            }
-            function rls(nombre, modo) {
-                if (!verRest) return [];
-                var r = rget(nombre), out = [];
-                if (modo !== 'sem' && r.hoy.length) out.push({ t: 'HOY: ' + r.hoy.map(function(x) { return x.t; }).join(' | '), c: '#b91c1c' });
-                if (r.semana.length) out.push({ t: 'SEMANA: ' + r.semana.map(function(d) {
-                    return d.d + (d.hoy ? ' (hoy)' : '') + ': ' + d.items.map(function(x) { return x.t; }).join(', ');
-                }).join(' | '), c: '#92400e' });
-                return out;
-            }
-            function sec(titulo, color, bg, items, fn) {
-                return '<div style="margin-bottom:14px;"><div style="font-weight:700;color:' + color + ';background:' + bg + ';padding:7px 12px;border-radius:8px;margin-bottom:6px;">' + titulo + ' (' + items.length + ')</div>' +
-                    (items.length ? items.map(fn).join('') : '<div style="color:#94a3b8;padding:4px 12px;font-size:.85rem;">Nadie</div>') + '</div>';
-            }
-            var row = function(n, sub, extra) {
-                return '<div style="padding:5px 12px;border-bottom:1px solid #f1f5f9;font-size:.88rem;"><b>' + _cEsc(n) + '</b>' + (esDisp(n) ? ' <span style="background:#dcfce7;color:#166534;border:1px solid #86efac;font-size:.66rem;font-weight:700;padding:1px 6px;border-radius:4px;">🛡️ Disp. semanal</span>' : '') + (sub ? '<div style="color:#64748b;font-size:.78rem;">' + _cEsc(sub) + '</div>' : '') + (extra || '') + '</div>';
-            };
-            var detalle = delDia.filter(solapa).map(function(op) {
-                var asig = _asignadosOp(op);
-                var cancel = '';
-                var quienes = asig.length ? asig.map(function(p) {
-                    var san = p.san;
-                    var marca = permisos[san] ? ' 🚫' : '';
-                    return _cEsc(p.nombre) + marca;
-                }).join(', ') : '<span style="color:#dc2626;">⚠️ sin personal asignado</span>';
-                var otra = !(esOperativoCompleto(op.tipoIVC) || sanitize(op.tipoIVC || '').indexOf('IVC ') === 0) &&
-                    (esReunionOCapacitacion(op.tipoIVC) || /SUPERVIS|REACCI|DISPONIB/.test(sanitize(op.tipoIVC || '')));
-                return '<div style="padding:5px 12px;border-bottom:1px solid #f1f5f9;font-size:.82rem;"><b>' + _cEsc(op.tipoIVC || 'Actividad') + '</b> · ' +
-                    _cEsc((op.horaInicio || '?') + (op.horaFin ? '-' + op.horaFin : '')) + ' · ' + (otra ? 'otra actividad' : 'operativo') +
-                    '<div style="color:#475569;">' + quienes + '</div></div>';
-            }).join('');
+            var dispSet = getDisponiblesSemana(fecha);
+            var lista = Object.keys(todos).filter(function(san) { return !haySel || sel[san]; })
+                .map(function(san) {
+                    var t = todos[san];
+                    var restr = window._qhRestr(t.nombre, fecha).hoy.map(function(x) { return { i: x.i, t: x.t }; });
+                    if (permiso[san]) restr.unshift({ i: '🚫', t: permiso[san] });
+                    var reac = reacHoy[san] ? 'SÍ (hoy)' : (reacSem[san] ? 'SÍ (esta semana: ' + reacSem[san].join(', ') + ')' : 'NO');
+                    return { nombre: t.nombre, rol: t.rol, acts: acts[san] || [], restr: restr, disp: dispSet.has(san), reac: reac };
+                })
+                .sort(function(a, b) { return a.nombre.localeCompare(b.nombre); });
             var _fil = [];
             if (haySel) _fil.push('Personas: ' + Object.keys(sel).map(function(k){ return todos[k] ? todos[k].nombre : k; }).join(', '));
-            var _fx = function(a, f) { return a.map(f); };
-            var _acts = function(p) { return p.acts.join(' | ') + (p.alerta ? '  [!] ' + p.alerta : ''); };
+            function flagsTxt(p) { return 'Disp. semanal: ' + (p.disp ? 'SÍ' : 'NO') + '  |  Reacción: ' + p.reac; }
             window._qhUltimo = {
                 fecha: fecha, filtros: _fil.join(' · '),
-                secciones: [
-                    verDisp ? { t: 'GRUPO DE DISPONIBILIDAD SEMANAL', c: '#166534', bg: '#dcfce7', items: _fx(dispArr, function(p){ return { n: p.nombre + (p.rol ? ' · ' + p.rol : ''), s: p.estado.replace(/^[^A-Za-zÁÉÍÓÚ]+/, ''), ls: rls(p.nombre) }; }) } : null,
-                    verOp ? { t: 'EN OPERATIVOS', c: '#1e40af', bg: '#dbeafe', items: _fx(enOpArr, function(p){ return { n: p.nombre + ' · ' + p.rol + dtag(p.nombre), s: _acts(p), ls: rls(p.nombre) }; }) } : null,
-                    verOtras ? { t: 'SUPERVISION / REUNIONES / MESAS / CAPACITACIONES / REACCION', c: '#6d28d9', bg: '#ede9fe', items: _fx(otrasArr, function(p){ return { n: p.nombre + ' · ' + p.rol + dtag(p.nombre), s: _acts(p), ls: rls(p.nombre) }; }) } : null,
-                    verPerm ? { t: 'CON PERMISO / NO DISPONIBLES', c: '#b45309', bg: '#fef3c7', items: _fx(permArr, function(p){ return { n: p.nombre + dtag(p.nombre), s: p.motivo, ls: rls(p.nombre, 'sem') }; }) } : null,
-                    verLib ? { t: 'DISPONIBLES SIN ACTIVIDAD', c: '#166534', bg: '#dcfce7', items: _fx(libres, function(p){ return { n: p.nombre + ' · ' + p.rol + dtag(p.nombre), s: '', ls: rls(p.nombre) }; }) } : null
-                ].filter(Boolean)
+                secciones: [{ t: 'CONTRATISTAS', c: '#1e3a8a', bg: '#dbeafe', items: lista.map(function(p) {
+                    var ls = [];
+                    p.acts.forEach(function(a) { ls.push({ t: 'Operativo: ' + a, c: '#1e40af' }); });
+                    p.restr.forEach(function(r) { ls.push({ t: 'Restricción: ' + r.t, c: '#b91c1c' }); });
+                    if (!p.acts.length && !p.restr.length) ls.push({ t: 'Sin operativo ni restricción', c: '#64748b' });
+                    ls.push({ t: flagsTxt(p), c: '#166534' });
+                    return { n: p.nombre + ' · ' + p.rol, s: '', ls: ls };
+                }) }]
             };
             var horario = (hDesde || hHasta) ? ' · horario ' + (hDesde || '00:00') + ' a ' + (hHasta || '23:59') : '';
+            var chip = function(on, txt) {
+                return '<span style="display:inline-block;margin:3px 6px 0 0;padding:1px 8px;border-radius:10px;font-size:.72rem;font-weight:700;' +
+                    (on ? 'background:#dcfce7;color:#166534;border:1px solid #86efac;' : 'background:#f1f5f9;color:#94a3b8;border:1px solid #e2e8f0;') + '">' + txt + '</span>';
+            };
             body.innerHTML =
-                '<div style="margin-bottom:10px;color:#475569;font-size:.85rem;">' + _cEsc(formatDateLong(fecha)) + ' · ' + delDia.length + ' actividad(es)' + _cEsc(horario) + '</div>' +
-                (verDisp ? sec('🛡️ Grupo de disponibilidad semanal', '#166534', '#dcfce7', dispArr, function(p) { return row(p.nombre + (p.rol ? ' · ' + p.rol : ''), p.estado, rhtml(p.nombre)); }) +
-                    (dispSet.size ? '' : '<div style="color:#94a3b8;margin:-8px 0 12px 12px;font-size:.8rem;">No hay equipo de disponibilidad registrado para esta fecha.</div>') : '') +
-                (verOp ? sec('🛰️ En operativos', '#1e40af', '#dbeafe', enOpArr, function(p) { return row(p.nombre + ' · ' + p.rol, p.acts.join(' | ') + (p.alerta ? '  ⚠️ ' + p.alerta : ''), rhtml(p.nombre)); }) : '') +
-                (verOtras ? sec('🗂️ Supervisión / reuniones / mesas / capacitaciones / equipo de reacción', '#6d28d9', '#ede9fe', otrasArr, function(p) { return row(p.nombre + ' · ' + p.rol, p.acts.join(' | ') + (p.alerta ? '  ⚠️ ' + p.alerta : ''), rhtml(p.nombre)); }) : '') +
-                (verPerm ? sec('🚫 Con permiso / no disponibles', '#b45309', '#fef3c7', permArr, function(p) { return row(p.nombre, p.motivo, rhtml(p.nombre, 'sem')); }) : '') +
-                '<details style="margin-top:6px;"><summary style="cursor:pointer;color:#475569;font-size:.85rem;">📋 Ver todas las actividades del día' + ((hDesde || hHasta) ? ' en ese horario' : '') + '</summary>' + (detalle || '<div style="padding:6px 12px;color:#94a3b8;">Ninguna</div>') + '</details>' +
-                (verLib ? sec('✅ Disponibles sin actividad', '#166534', '#dcfce7', libres, function(p) { return row(p.nombre + ' · ' + p.rol, '', rhtml(p.nombre)); }) : '');
+                '<div style="margin-bottom:10px;color:#475569;font-size:.85rem;">' + _cEsc(formatDateLong(fecha)) + ' · ' + lista.length + ' contratista(s) · ' + delDia.length + ' actividad(es)' + _cEsc(horario) + '</div>' +
+                lista.map(function(p) {
+                    var h = '<div style="padding:7px 12px;border-bottom:1px solid #f1f5f9;font-size:.88rem;"><b>' + _cEsc(p.nombre) + '</b> <span style="color:#94a3b8;font-size:.75rem;">' + _cEsc(p.rol) + '</span>';
+                    p.acts.forEach(function(a) { h += '<div style="color:#1e40af;font-size:.8rem;">🛰️ ' + _cEsc(a) + '</div>'; });
+                    p.restr.forEach(function(r) { h += '<div style="color:#b91c1c;font-size:.8rem;">' + _cEsc(r.i + ' ' + r.t) + '</div>'; });
+                    if (!p.acts.length && !p.restr.length) h += '<div style="color:#94a3b8;font-size:.8rem;">Sin operativo ni restricción</div>';
+                    h += '<div>' + chip(p.disp, '🛡️ Disp. semanal: ' + (p.disp ? 'SÍ' : 'NO')) + chip(p.reac !== 'NO', '⚡ Reacción: ' + _cEsc(p.reac)) + '</div></div>';
+                    return h;
+                }).join('');
         };
 
         // ── Callbacks del modal de restricción ────────────────────────
@@ -16367,14 +16301,6 @@
                         <div id="qhListaPersonas" style="max-height:240px;overflow:auto;"></div>
                     </div>
                 </details>
-                <div style="display:flex;gap:10px;flex-wrap:wrap;padding-bottom:6px;">
-                    <label><input type="checkbox" id="qhVerOp" checked onchange="window.renderQuienEstaHoy()"> En operativos</label>
-                    <label><input type="checkbox" id="qhVerOtras" checked onchange="window.renderQuienEstaHoy()"> Supervisión / reuniones / capacitaciones / reacción</label>
-                    <label><input type="checkbox" id="qhVerPerm" checked onchange="window.renderQuienEstaHoy()"> No disponibles</label>
-                    <label><input type="checkbox" id="qhVerLibres" checked onchange="window.renderQuienEstaHoy()"> Disponibles</label>
-                    <label><input type="checkbox" id="qhVerDisp" checked onchange="window.renderQuienEstaHoy()"> Grupo disp. semanal</label>
-                    <label><input type="checkbox" id="qhVerRest" checked onchange="window.renderQuienEstaHoy()"> Restricciones (día / semana)</label>
-                </div>
             </div>
             <div id="qhBody" style="padding:14px 18px;overflow:auto;"></div>
         </div>
