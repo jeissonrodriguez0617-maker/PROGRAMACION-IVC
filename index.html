@@ -4830,6 +4830,9 @@
                              valorOtro.includes('MESA DE TRABAJO');
             
             document.getElementById('salonReunionGroup').style.display = esReunion ? 'block' : 'none';
+            // Sugerir 2 personas para operativos adicionales escritos en "Otro"
+            clearTimeout(window._otroAutoTimer);
+            window._otroAutoTimer = setTimeout(function() { try { _autoPersonalSiAplica(); } catch (e) {} }, 600);
         });
 
         // ── VEHÍCULOS ────────────────────────────────────────────
@@ -6777,12 +6780,29 @@
         // · AMBIENTAL: solo 1 profesional
         // · La reacción cuenta como operativo; la reunión de áreas no limita.
         var TECNICOS_ESPACIO_PUBLICO = ['EFREN SIERRA', 'JHON MONCADA'];
+        // Tipo efectivo: si se eligió OTRO, se usa el texto escrito en "Especificar".
+        function tipoEfectivoOperativo() {
+            var sel = (document.getElementById('tipoIVC') || {}).value || '';
+            if (sel === 'OTRO') return ((document.getElementById('tipoIVCOtro') || {}).value || '').trim();
+            return sel;
+        }
+        // Operativos adicionales a IVC (SYC, etc.): NO son IVC, ni reacción, ni reunión/capacitación.
+        // Se sugieren siempre 2 personas: 1 profesional/abogado + 1 gestor o técnico.
+        function esOperativoAdicional(tipo) {
+            var t = sanitize(tipo || '');
+            if (!t || t === 'OTRO') return false;
+            if (esOperativoCompleto(tipo)) return false;
+            if (t.indexOf('DISPONIBILIDAD') >= 0 || t.indexOf('REACCION') >= 0) return false;
+            if (esReunionOCapacitacion(tipo)) return false;
+            return true;
+        }
         function autoSeleccionarOperativo() {
             var fecha   = document.getElementById('fecha') ? document.getElementById('fecha').value : '';
             var horaIni = document.getElementById('horaInicio') ? document.getElementById('horaInicio').value : '';
-            var tipoSel = document.getElementById('tipoIVC') ? document.getElementById('tipoIVC').value : '';
+            var tipoSel = tipoEfectivoOperativo();
             if (!fecha || !tipoSel) return;
             var t = sanitize(tipoSel);
+            var esAdicional = esOperativoAdicional(tipoSel);
             var esAmbiental = t.indexOf('AMBIENTAL') >= 0;
             var esEspPub    = t.indexOf('ESPACIO PUBLICO') >= 0;
             var formNocturno = esNocturnoHoras(horaIni, (document.getElementById('horaFin') || {}).value || '');
@@ -6841,10 +6861,15 @@
                 return d <= 0 ? a : b;
             }
 
-            var areaProf = profesionalesDeArea(tipoSel);
+            var areaProf = esAdicional ? null : profesionalesDeArea(tipoSel);
             var prof = elegir('profesional', null, areaProf);
             var gest = [], tecn = [];
-            if (esEspPub) {
+            if (esAdicional) {
+                // Adicionales: 1 profesional/abogado + 1 gestor O 1 técnico (gana quien tenga menos carga)
+                var g2 = elegir('gestor'), tc2 = elegir('tecnico');
+                var m2 = mejor(g2, tc2);
+                if (m2.length && tc2.length && m2[0] === tc2[0]) tecn = m2; else gest = m2;
+            } else if (esEspPub) {
                 // Espacio público: puede ir gestor o técnico (Efren / Jhon Moncada); gana quien tenga menos carga
                 var g = elegir('gestor'), tc = elegir('tecnico', TECNICOS_ESPACIO_PUBLICO);
                 var m = mejor(g, tc);
@@ -6870,8 +6895,9 @@
 
             var faltan = [];
             if (!prof.length) faltan.push('profesional');
-            if (esEspPub && !tecn.length && !gest.length) faltan.push('gestor ni técnico (Efren / Jhon Moncada)');
-            if (!esEspPub && !esAmbiental && !gest.length) faltan.push('gestor');
+            if (!esAdicional && esEspPub && !tecn.length && !gest.length) faltan.push('gestor ni técnico (Efren / Jhon Moncada)');
+            if (esAdicional && !tecn.length && !gest.length) faltan.push('gestor ni técnico');
+            if (!esAdicional && !esEspPub && !esAmbiental && !gest.length) faltan.push('gestor');
             if (faltan.length) {
                 var aviso = document.getElementById('avisoAutoReaccion');
                 if (aviso) aviso.remove();
@@ -6887,18 +6913,18 @@
 
         // Botón / disparador general: elige la regla según el tipo de actividad
         window.autoAsignarPersonal = function() {
-            var tipoSel = (document.getElementById('tipoIVC') || {}).value || '';
+            var tipoSel = tipoEfectivoOperativo();
             var t = sanitize(tipoSel);
             if (t.indexOf('DISPONIBILIDAD') >= 0 || t.indexOf('REACCION') >= 0) { window._filtroDisponibilidadActivo = true; autoSeleccionarReaccion(); }
-            else if (esOperativoCompleto(tipoSel)) autoSeleccionarOperativo();
+            else if (esOperativoCompleto(tipoSel) || esOperativoAdicional(tipoSel)) autoSeleccionarOperativo();
         };
         function _autoPersonalSiAplica() {
             var vacia = !personalSeleccionado.profesional.length && !personalSeleccionado.gestor.length && !personalSeleccionado.tecnico.length;
             if (!(window._autoReaccionAplicada || vacia)) return;
-            var tipoSel = (document.getElementById('tipoIVC') || {}).value || '';
+            var tipoSel = tipoEfectivoOperativo();
             var t = sanitize(tipoSel);
             if (window._filtroDisponibilidadActivo) autoSeleccionarReaccion();
-            else if (tipoSel && t !== 'OTRO' && esOperativoCompleto(tipoSel)) autoSeleccionarOperativo();
+            else if (tipoSel && t !== 'OTRO' && (esOperativoCompleto(tipoSel) || esOperativoAdicional(tipoSel))) autoSeleccionarOperativo();
         }
 
         // Renderizar opciones
