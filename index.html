@@ -7988,7 +7988,7 @@
         //  · Solo operativos (y reacción) desde hoy, sin cancelar, a los que les falta personal
         //  · Reacción: 3 profesionales + 2 gestores (del equipo de la semana si existe)
         //  · Ambiental: 1 profesional · Espacio público: 1 prof. + (1 gestor o técnico Efren/Jhon)
-        //  · Demás operativos: 1 profesional + 1 gestor
+        //  · Demás operativos (adicionales a IVC, p. ej. ciclovía nocturna): 1 profesional + 1 gestor o técnico
         //  · Rotación por menor cantidad de operativos (±ROTACION_VENTANA_DIAS), sin restricciones,
         //    sin estar en otro operativo el mismo día; la reunión de áreas no limita.
         // ══════════════════════════════════════════════════════════════
@@ -8030,7 +8030,7 @@
                 var pendientes = vivos.filter(function(op) {
                     if (op.fecha < hoy) return false;
                     if (esReunionOCapacitacion(op.tipoIVC)) return false;
-                    return _esReaccionTipo(op.tipoIVC) || esOperativoCompleto(op.tipoIVC);
+                    return _esReaccionTipo(op.tipoIVC) || esOperativoCompleto(op.tipoIVC) || esOperativoAdicional(op.tipoIVC);
                 });
                 var porSemana = {};
                 pendientes.forEach(function(op) { var k = _semanaLV(op.fecha)[0]; (porSemana[k] = porSemana[k] || []).push(op); });
@@ -8080,8 +8080,9 @@
                         var esMov = !esReac && t.indexOf('MOVILIDAD') >= 0;
                         var altArea = esMov ? equipoSan('espacio') : null; // desborde de movilidad → espacio público
                         var noc = _opNocturno(op);
+                        var adic = !esReac && esOperativoAdicional(op.tipoIVC); // adicionales: gestor O técnico
                         for (var i = 0; i < faltaP; i++) slots.push({ op: op, tipo: 'P', reac: esReac, area: areaProf, equipo: equipo, mov: esMov, altArea: altArea, noc: noc });
-                        for (var j = 0; j < faltaG; j++) slots.push({ op: op, tipo: 'G', reac: esReac, area: null, equipo: equipo, noc: noc });
+                        for (var j = 0; j < faltaG; j++) slots.push({ op: op, tipo: 'G', reac: esReac, adic: adic, area: null, equipo: equipo, noc: noc });
                         for (var k = 0; k < faltaEP; k++) slots.push({ op: op, tipo: 'EP', reac: false, area: null, equipo: null, noc: noc });
                     });
                     if (!slots.length) return;
@@ -8089,7 +8090,7 @@
                     // 2) Candidatos estáticos por cupo (referentes, área, equipo, restricciones, descanso)
                     function listaCat(slot) {
                         if (slot.tipo === 'P') return [['profesional', null]];
-                        if (slot.tipo === 'G') return slot.reac ? [['gestor', null], ['tecnico', null]] : [['gestor', null]];
+                        if (slot.tipo === 'G') return (slot.reac || slot.adic) ? [['gestor', null], ['tecnico', null]] : [['gestor', null]];
                         return [['gestor', null], ['tecnico', TECNICOS_ESPACIO_PUBLICO]];
                     }
                     var opciones = {};
