@@ -2559,6 +2559,11 @@
             <div style="font-size:0.9rem;font-weight:800;color:#fff;line-height:1.2;">Programación<br>Operativos</div>
         </div>
 
+        <!-- Botón Administrador (izquierda, arriba) -->
+        <div style="padding:10px 10px 0;flex-shrink:0;">
+            <button id="btnAdmin" type="button" onclick="window._adminClick()" class="_adm-btn">🔒 Administrador</button>
+        </div>
+
         <!-- Nav -->
         <nav style="padding:10px 10px;flex:1;display:flex;flex-direction:column;gap:4px;overflow-y:auto;">
 
@@ -2572,7 +2577,7 @@
                 </button>
                 <div class="_sg-body" style="display:flex;flex-direction:column;gap:3px;padding:4px 0 2px 8px;">
                     <button onclick="window._mostrarSeccion('formCard'); window._sbActivo(this);" class="_sb-item">📝 Registro de Operativo</button>
-                    <button onclick="window._mostrarSeccion('verOperativos'); window._sbActivo(this);" class="_sb-item _sb-activo">📋 Ver Operativos Programados</button>
+                    <button data-publico="1" onclick="window._mostrarSeccion('verOperativos'); window._sbActivo(this);" class="_sb-item _sb-activo">📋 Ver Operativos Programados</button>
                     <button onclick="window._mostrarSeccion('gestionEquipos'); window._sbActivo(this); if(typeof window.refrescarGestionEquipos==='function'){ window.refrescarGestionEquipos(); }" class="_sb-item">🛡️ Equipos de Disponibilidad</button>
                     <button onclick="window.abrirRestricciones()" class="_sb-item">🚫 Restricciones de Contratistas</button>
                     <button onclick="window.abrirGestionContratistas()" class="_sb-item">👥 Gestión de Contratistas</button>
@@ -2592,7 +2597,7 @@
                     <span>📌 Control y Seguimiento</span><span class="_sg-arrow">▼</span>
                 </button>
                 <div class="_sg-body" style="display:none;flex-direction:column;gap:3px;padding:4px 0 2px 8px;">
-                    <button onclick="abrirModalFaltantesIVC(); document.getElementById('seccionReporteAsistencia').style.display='none';" class="_sb-item">⚠️ Faltantes IVC</button>
+                    <button data-publico="1" onclick="abrirModalFaltantesIVC(); document.getElementById('seccionReporteAsistencia').style.display='none';" class="_sb-item">⚠️ Faltantes IVC</button>
                     <button onclick="abrirModalContratosIVC()" class="_sb-item">📋 Contratos y Finalización</button>
                     <button onclick="var s=document.getElementById('seccionReporteAsistencia'); s.style.display='block'; s.scrollIntoView({behavior:'smooth',block:'start'}); window._sbActivo(this);" class="_sb-item">✅ Control de Asistencias</button>
                     <button onclick="window.abrirReporteDiasNoDisp()" class="_sb-item">📅 Disponibilidad Semanal</button>
@@ -2657,7 +2662,70 @@
         ._sb-item:hover { background:rgba(255,255,255,0.14); color:#fff; }
         ._sb-item._sb-activo { background:rgba(255,255,255,0.22); color:#fff; border-color:rgba(255,255,255,0.35); }
         ._sg-arrow { font-size:0.65rem; transition:transform .2s; }
+        ._adm-btn { width:100%;background:rgba(255,255,255,0.12);color:#fff;border:1.5px solid rgba(255,255,255,0.35);
+            padding:9px 12px;border-radius:9px;font-weight:800;font-size:0.82rem;cursor:pointer;text-align:left; }
+        ._adm-btn:hover { background:rgba(255,255,255,0.22); }
+        body.admin-mode ._adm-btn { background:#16a34a;border-color:#4ade80; }
+        /* ── Modo público: solo Operativos y Faltantes; en cada fila solo "Entregables" ── */
+        body:not(.admin-mode) .adm-only { display:none !important; }
+        body:not(.admin-mode) #sidebarMenu ._sb-item:not([data-publico]) { display:none !important; }
+        body:not(.admin-mode) #sidebarMenu ._sg-btn { display:none !important; }
+        body:not(.admin-mode) #sidebarMenu ._sg:not(:has([data-publico])) { display:none !important; }
+        body:not(.admin-mode) #sidebarMenu ._sg-body { display:flex !important; padding-left:0 !important; }
     </style>
+
+    <!-- Modal clave de administrador -->
+    <div id="modalAdminClave" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100001;align-items:center;justify-content:center;padding:1rem;">
+      <div style="background:#fff;border-radius:14px;padding:1.5rem;width:100%;max-width:320px;box-shadow:0 20px 50px rgba(0,0,0,.4);">
+        <div style="font-weight:800;color:#1e3a8a;font-size:1.05rem;margin-bottom:4px;">🔒 Administrador</div>
+        <div style="font-size:.8rem;color:#64748b;margin-bottom:10px;">Ingresa la clave para ver todas las opciones.</div>
+        <input id="adminClaveInput" type="password" inputmode="numeric" autocomplete="off" placeholder="Clave"
+               onkeydown="if(event.key==='Enter')window._adminEntrar();"
+               style="width:100%;padding:.65rem;border:1.5px solid #cbd5e1;border-radius:8px;font-size:1rem;">
+        <div id="adminClaveMsg" style="color:#dc2626;font-size:.8rem;min-height:1.1rem;margin:6px 0;"></div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;">
+          <button type="button" onclick="window._adminCerrarModal()" style="padding:.5rem 1rem;border:none;border-radius:8px;background:#f1f5f9;color:#475569;font-weight:600;cursor:pointer;">Cancelar</button>
+          <button type="button" onclick="window._adminEntrar()" style="padding:.5rem 1.1rem;border:none;border-radius:8px;background:#1e3a8a;color:#fff;font-weight:700;cursor:pointer;">Ingresar</button>
+        </div>
+      </div>
+    </div>
+    <script>
+    (function() {
+        var CLAVE_ADMIN = '0308';
+        function leer() { try { return sessionStorage.getItem('ivcAdmin') === '1'; } catch (e) { return false; } }
+        function guardar(v) { try { if (v) sessionStorage.setItem('ivcAdmin', '1'); else sessionStorage.removeItem('ivcAdmin'); } catch (e) {} }
+        window.__esAdmin = leer();
+        function aplicar() {
+            document.body.classList.toggle('admin-mode', !!window.__esAdmin);
+            var b = document.getElementById('btnAdmin');
+            if (b) b.textContent = window.__esAdmin ? '🔓 Administrador (salir)' : '🔒 Administrador';
+        }
+        window._adminAplicar = aplicar;
+        window._adminCerrarModal = function() { document.getElementById('modalAdminClave').style.display = 'none'; };
+        window._adminClick = function() {
+            if (window.__esAdmin) {
+                window.__esAdmin = false; guardar(false); aplicar();
+                if (typeof window._mostrarSeccion === 'function') window._mostrarSeccion('verOperativos');
+                return;
+            }
+            var m = document.getElementById('modalAdminClave');
+            document.getElementById('adminClaveInput').value = '';
+            document.getElementById('adminClaveMsg').textContent = '';
+            m.style.display = 'flex';
+            setTimeout(function() { document.getElementById('adminClaveInput').focus(); }, 50);
+        };
+        window._adminEntrar = function() {
+            var v = document.getElementById('adminClaveInput').value;
+            if (v === CLAVE_ADMIN) {
+                window.__esAdmin = true; guardar(true); aplicar(); window._adminCerrarModal();
+            } else {
+                document.getElementById('adminClaveMsg').textContent = 'Clave incorrecta.';
+                document.getElementById('adminClaveInput').select();
+            }
+        };
+        aplicar();
+    })();
+    </script>
 
     <script>
     (function() {
@@ -3093,13 +3161,13 @@
                         <button class="view-tab active" onclick="switchView('table')" style="margin:0;">📋 Lista</button>
                         <button class="view-tab" onclick="switchView('week')" style="margin:0;">📅 Semana</button>
                         <button class="view-tab" onclick="switchView('day')" style="margin:0;">📆 Día</button>
-                    <button class="view-tab" onclick="window.abrirQuienEstaHoy()" style="margin:0;">👥 Quién está hoy</button>
+                    <button class="view-tab adm-only" onclick="window.abrirQuienEstaHoy()" style="margin:0;">👥 Quién está hoy</button>
                     </div>
                 </div>
 
                 <!-- Vista de Tabla -->
                 <div class="view-content active" id="tableView">
-                    <div id="barraSugerencias" style="display:none;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;padding:8px 12px;background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:8px;font-size:0.8rem;color:#1e40af;">
+                    <div id="barraSugerencias" class="adm-only" style="display:none;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;padding:8px 12px;background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:8px;font-size:0.8rem;color:#1e40af;">
                         <span id="barraSugerenciasTxt"></span>
                         <button type="button" onclick="aceptarSugerencias()" style="padding:6px 12px;border:none;background:#2563eb;color:white;border-radius:6px;font-weight:700;font-size:0.78rem;cursor:pointer;">✔ Aceptar todas las sugerencias visibles</button>
                         <span style="color:#334155;">Azul = sugerido (sin guardar) · Negro = ya asignado</span>
@@ -4206,7 +4274,7 @@
                 bgCard: '#eff6ff',
                 bgHeader: '#dbeafe',
                 borderColor: '#3b82f6',
-                referente: 'DORIS MARTINEZ',
+                referente: 'JOAQUIN',
                 miembros: ['MILTON RINCÓN','MAURICIO GÓMEZ']
             },
             {
@@ -4991,7 +5059,6 @@
                 { nombre: 'ANGIEE ÁVILA', celular: '3007631225' },
                 { nombre: 'GERMAN ARDILA', celular: '3133482779' },
                 { nombre: 'FUAD CHADID', celular: '3004901451' },
-                { nombre: 'DORIS MARTINEZ', celular: '3162228971' },
                 { nombre: 'ALEJANDRO FERNANDEZ', celular: '3214303655' },
                 { nombre: 'CORONEL WILSON VERGARA', celular: '321430366' },
                 { nombre: 'RODRIGO MANCERA', celular: '3212323392' }
@@ -6643,7 +6710,22 @@
         var MAX_MOVILIDAD_SEMANA = 2;
         var PREF_REACCION_SEMANA = ['MILTON RINCON'];
         // Solo salen automáticamente en el equipo de reacción (a operativos solo si se asignan a mano)
-        var SOLO_REACCION = ['JENIFER ESPINOSA'];
+        var SOLO_REACCION = [];   // Jenifer Espinosa ya no es exclusiva de reacción: va al final de la cadena de acompañantes
+// Referentes de área (no cuentan para la equidad): Alejandro Fernandez y Coronel Wilson Vergara nunca se sugieren
+var REFERENTES_EXENTOS = ['ALEJANDRO FERNANDEZ', 'CORONEL WILSON VERGARA'];
+function esReferenteArea(nombre) {
+    var san = sanitize(nombre);
+    return esReferente(nombre) && REFERENTES_EXENTOS.map(sanitize).indexOf(san) < 0;
+}
+// Prioridad del acompañante (menor = primero): 0 gestores · 1 Camilo Vargas / Jhon Moncada · 2 Jenifer Espinosa · 3 demás técnicos
+var TECNICOS_PRIORIDAD = ['CAMILO VARGAS', 'JHON MONCADA'];
+function tierAcomp(nombre) {
+    var san = sanitize(nombre);
+    if (san === sanitize('JENIFER ESPINOSA')) return 2;
+    var esTec = (personalData.tecnico || []).some(function(t) { return sanitize(t.nombre) === san; });
+    if (!esTec) return 0;
+    return TECNICOS_PRIORIDAD.map(sanitize).indexOf(san) >= 0 ? 1 : 3;
+}
         function equipoSan(id) {
             var eq = EQUIPOS_IVC.find(function(e) { return e.id === id; });
             return eq ? new Set((eq.miembros || []).map(sanitize)) : null;
@@ -6703,13 +6785,15 @@
             });
 
             var fueraEquipo = false;
-            function elegir(categoria, cantidad) {
-                // categoria puede ser una lista: p. ej. ['gestor','tecnico'] (técnicos también pueden ir en reacción)
+            var _excl = {};
+            function elegir(categoria, cantidad, soloRefArea) {
+                // categoria puede ser una lista: p. ej. ['gestor','tecnico']
                 var lista = [].concat(categoria).reduce(function(acc, c) { return acc.concat(personalData[c] || []); }, []);
                 var cand = lista.filter(function(p) {
                     var san = sanitize(p.nombre);
-                    if (equipoNombres && !equipoNombres.has(san) && !fueraEquipo) return false;
-                    if (esReferente(p.nombre)) return false;
+                    if (_excl[san]) return false;
+                    if (equipoNombres && !equipoNombres.has(san) && !fueraEquipo && !soloRefArea) return false;
+                    if (soloRefArea ? !esReferenteArea(p.nombre) : esReferente(p.nombre)) return false;
                     if (ocupadosHoy.has(san) || enReaccionSemana.has(san)) return false;
                     if (formNocturno && tieneNocturnoVecino(san, fecha)) return false;
                     var b = verificarRestriccion(p.nombre, fecha, horaIni, (document.getElementById('horaFin') ? document.getElementById('horaFin').value : ''));
@@ -6722,28 +6806,36 @@
                     var sa = sanitize(a.nombre), sb = sanitize(b.nombre);
                     var fa = equipoNombres && !equipoNombres.has(sa) ? 1 : 0, fb = equipoNombres && !equipoNombres.has(sb) ? 1 : 0;
                     var ca = cargaSemana[sa] || 0, cb = cargaSemana[sb] || 0;
-                    return fa - fb || ca - cb || a.nombre.localeCompare(b.nombre);
+                    return fa - fb || ca - cb || (tierAcomp(a.nombre) - tierAcomp(b.nombre)) || a.nombre.localeCompare(b.nombre);
                 });
-                return cand.slice(0, cantidad);
+                var out = cand.slice(0, cantidad);
+                out.forEach(function(p) { _excl[sanitize(p.nombre)] = true; });
+                return out;
             }
-
-            // El equipo de reacción siempre debe ser de 5 (3 profesionales + 2 gestores):
-            // primero se usa el equipo de la semana y, si no alcanza, se completa con otros disponibles.
-            var profs = elegir('profesional', 3);
-            var gests = elegir(['gestor', 'tecnico'], 2);
-            if (equipoNombres && (profs.length < 3 || gests.length < 2)) {
-                fueraEquipo = true;
-                profs = elegir('profesional', 3);
-                gests = elegir(['gestor', 'tecnico'], 2);
+            // Reacción = 5 personas: 2 profesionales + 1 gestor + 1 técnico + 1 más; el referente solo si ya no queda nadie
+            function armar() {
+                _excl = {};
+                var pr = elegir('profesional', 2);
+                var ge = elegir('gestor', 1);
+                var te = elegir('tecnico', 1);
+                var falta = 5 - (pr.length + ge.length + te.length);
+                var ex = falta > 0 ? elegir(['gestor', 'tecnico', 'profesional'], falta) : [];
+                falta -= ex.length;
+                var refs = falta > 0 ? elegir('profesional', falta, true) : [];   // referente: solo si ya no queda nadie más
+                return pr.concat(ge, te, ex, refs);
             }
-            // separar técnicos de gestores
-            var _nomTec = {};
+            var todos = armar();
+            if (equipoNombres && todos.length < 5) { fueraEquipo = true; todos = armar(); }
+            var _nomTec = {}, _nomGes = {};
             (personalData.tecnico || []).forEach(function(t) { _nomTec[sanitize(t.nombre)] = true; });
-            var tecs = gests.filter(function(g) { return _nomTec[sanitize(g.nombre)]; });
-            gests = gests.filter(function(g) { return !_nomTec[sanitize(g.nombre)]; });
+            (personalData.gestor || []).forEach(function(t) { _nomGes[sanitize(t.nombre)] = true; });
+            var profs = todos.filter(function(x) { return !_nomTec[sanitize(x.nombre)] && !_nomGes[sanitize(x.nombre)]; });
+            var gests = todos.filter(function(x) { return _nomGes[sanitize(x.nombre)]; });
+            var tecs  = todos.filter(function(x) { return _nomTec[sanitize(x.nombre)]; });
             personalSeleccionado.profesional = profs;
             personalSeleccionado.gestor = gests;
             personalSeleccionado.tecnico = tecs;
+            window._sugFormPendiente = true;   // se muestra en azul hasta que se apruebe
             window._autoReaccionAplicada = true;
 
             ['profesional', 'gestor', 'tecnico'].forEach(function(cat) {
@@ -6759,9 +6851,9 @@
                 renderizarTags(cat);
             });
 
-            if (profs.length < 3 || gests.length + tecs.length < 2) {
-                var msg = '⚠️ Reacción: solo hay ' + profs.length + ' profesional(es) y ' + (gests.length + tecs.length) +
-                          ' gestor(es)/técnico(s) disponibles sin restricción ni operativo (se requieren 3 y 2).';
+            _bannerSugForm();
+            if (todos.length < 5) {
+                var msg = '⚠️ Reacción: solo hay ' + todos.length + ' de 5 personas disponibles sin restricción ni operativo ese día.';
                 var aviso = document.getElementById('avisoAutoReaccion');
                 if (aviso) aviso.remove();
                 aviso = document.createElement('div');
@@ -6831,7 +6923,8 @@
             });
 
             function elegir(categoria, soloNombres, areaSet) {
-                var cand = personalData[categoria].filter(function(p) {
+                var lista = [].concat(categoria).reduce(function(acc, c) { return acc.concat(personalData[c] || []); }, []);
+                var cand = lista.filter(function(p) {
                     var san = sanitize(p.nombre);
                     if (areaSet && !areaSet.has(san)) return false;
                     if (soloNombres && soloNombres.indexOf(p.nombre.toUpperCase()) < 0) return false;
@@ -6847,39 +6940,31 @@
                 cand.sort(function(a, b) {
                     var sa = sanitize(a.nombre), sb = sanitize(b.nombre);
                     return ((conteoSem[sa] || 0) - (conteoSem[sb] || 0)) ||
+                           (tierAcomp(a.nombre) - tierAcomp(b.nombre)) ||
                            ((conteo[sa] || 0) - (conteo[sb] || 0)) ||
                            (ultima[sa] || '').localeCompare(ultima[sb] || '') ||
                            a.nombre.localeCompare(b.nombre);
                 });
                 return cand.length ? [cand[0]] : [];
             }
-            function mejor(a, b) { // a,b: [persona] o []; devuelve el de menor carga
-                if (!a.length) return b === undefined ? [] : b;
-                if (!b.length) return a;
-                var sa = sanitize(a[0].nombre), sb = sanitize(b[0].nombre);
-                var d = ((conteoSem[sa] || 0) - (conteoSem[sb] || 0)) || ((conteo[sa] || 0) - (conteo[sb] || 0)) || (ultima[sa] || '').localeCompare(ultima[sb] || '');
-                return d <= 0 ? a : b;
-            }
 
             var areaProf = esAdicional ? null : profesionalesDeArea(tipoSel);
             var prof = elegir('profesional', null, areaProf);
             var gest = [], tecn = [];
-            if (esAdicional) {
-                // Adicionales: 1 profesional/abogado + 1 gestor O 1 técnico (gana quien tenga menos carga)
-                var g2 = elegir('gestor'), tc2 = elegir('tecnico');
-                var m2 = mejor(g2, tc2);
-                if (m2.length && tc2.length && m2[0] === tc2[0]) tecn = m2; else gest = m2;
-            } else if (esEspPub) {
-                // Espacio público: puede ir gestor o técnico (Efren / Jhon Moncada); gana quien tenga menos carga
-                var g = elegir('gestor'), tc = elegir('tecnico', TECNICOS_ESPACIO_PUBLICO);
-                var m = mejor(g, tc);
-                if (m.length && tc.length && m[0] === tc[0]) tecn = m; else gest = m;
-            } else if (!esAmbiental) gest = elegir('gestor');
+            if (!esAmbiental) {
+                // Acompañante: gestores primero; si no hay, Camilo Vargas / Jhon Moncada, luego Jenifer Espinosa y demás técnicos
+                var ac = elegir(['gestor', 'tecnico']);
+                if (ac.length) {
+                    var _esT = (personalData.tecnico || []).some(function(t) { return sanitize(t.nombre) === sanitize(ac[0].nombre); });
+                    if (_esT) tecn = ac; else gest = ac;
+                }
+            }
 
             personalSeleccionado.profesional = prof;
             personalSeleccionado.gestor = gest;
             personalSeleccionado.tecnico = tecn;
             window._autoReaccionAplicada = true;
+            window._sugFormPendiente = true;   // se muestra en azul hasta que se apruebe
 
             ['profesional', 'gestor', 'tecnico'].forEach(function(cat) {
                 var cont = document.getElementById(cat + 'Options');
@@ -6893,11 +6978,10 @@
                 renderizarTags(cat);
             });
 
+            _bannerSugForm();
             var faltan = [];
             if (!prof.length) faltan.push('profesional');
-            if (!esAdicional && esEspPub && !tecn.length && !gest.length) faltan.push('gestor ni técnico (Efren / Jhon Moncada)');
-            if (esAdicional && !tecn.length && !gest.length) faltan.push('gestor ni técnico');
-            if (!esAdicional && !esEspPub && !esAmbiental && !gest.length) faltan.push('gestor');
+            if (!esAmbiental && !tecn.length && !gest.length) faltan.push('gestor ni técnico');
             if (faltan.length) {
                 var aviso = document.getElementById('avisoAutoReaccion');
                 if (aviso) aviso.remove();
@@ -6910,6 +6994,40 @@
                 setTimeout(function(){ var a = document.getElementById('avisoAutoReaccion'); if (a) a.remove(); }, 8000);
             }
         }
+
+        // ── Sugerencia del formulario: se muestra en azul y el usuario la aprueba o la descarta ──
+        window._sugFormPendiente = false;
+        function _bannerSugForm() {
+            var b = document.getElementById('sugFormBanner');
+            if (!window._sugFormPendiente) { if (b) b.remove(); return; }
+            if (!b) {
+                b = document.createElement('div');
+                b.id = 'sugFormBanner';
+                b.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#eff6ff;border:1.5px solid #93c5fd;border-radius:8px;padding:8px 12px;font-size:0.8rem;color:#1e40af;margin-bottom:10px;';
+                var ref = document.getElementById('btnAutoPersonal');
+                if (ref && ref.parentNode) ref.parentNode.insertBefore(b, ref.nextSibling);
+            }
+            b.innerHTML = '💡 <b>Personal sugerido</b> (en azul). ¿Te sirve? ' +
+                '<button type="button" onclick="window._aprobarSugForm()" style="padding:5px 12px;border:none;background:#2563eb;color:#fff;border-radius:6px;font-weight:700;cursor:pointer;">✔ Aprobar</button>' +
+                '<button type="button" onclick="window._descartarSugForm()" style="padding:5px 12px;border:1px solid #cbd5e1;background:#fff;color:#475569;border-radius:6px;font-weight:600;cursor:pointer;">✖ Descartar</button>';
+        }
+        window._aprobarSugForm = function() {
+            window._sugFormPendiente = false;
+            _bannerSugForm();
+            ['profesional', 'gestor', 'tecnico'].forEach(function(c) { renderizarTags(c); });
+        };
+        window._descartarSugForm = function() {
+            window._sugFormPendiente = false;
+            ['profesional', 'gestor', 'tecnico'].forEach(function(c) {
+                personalSeleccionado[c] = [];
+                var cont = document.getElementById(c + 'Options');
+                if (cont) cont.querySelectorAll('.personal-option').forEach(function(o) { o.classList.remove('selected'); });
+                actualizarEstadoTodos(c);
+                renderizarTags(c);
+            });
+            window._autoReaccionAplicada = false;
+            _bannerSugForm();
+        };
 
         // Botón / disparador general: elige la regla según el tipo de actividad
         window.autoAsignarPersonal = function() {
@@ -7334,6 +7452,10 @@
                             tag.style.background = 'linear-gradient(135deg,#fef2f2,#fee2e2)';
                             tag.style.border = '1.5px solid #fca5a5';
                             tag.title = '⚠️ ' + _tb.motivo;
+                        } else if (window._sugFormPendiente) {
+                            tag.style.background = 'linear-gradient(135deg,#2563eb,#3b82f6)';
+                            tag.style.color = '#fff';
+                            tag.title = '💡 Sugerido — pendiente de aprobar';
                         }
                         tag.innerHTML = `
                             <span class="tag-name">${_tb.bloqueado ? '⚠️ ' : ''}${person.nombre}</span>
@@ -7531,6 +7653,10 @@
         // Form submission
         document.getElementById('operativoForm').addEventListener('submit', async function(e) {
             e.preventDefault();
+            if (window._sugFormPendiente) {
+                if (!confirm('Hay personal sugerido (en azul) sin aprobar.\n¿Aprobarlo y guardar el operativo?')) return;
+                window._aprobarSugForm();
+            }
             
             const tipoIVCVal = tipoIVCSelect.value === 'OTRO'
                 ? (tipoIVCOtro.value.trim() || 'OTRO')
@@ -7703,6 +7829,7 @@
             document.getElementById('operativoForm').reset();
             window._filtroDisponibilidadActivo = false; // limpiar filtro de disponibilidad
             window._autoReaccionAplicada = false;
+            window._sugFormPendiente = false; _bannerSugForm();
             
             // Limpiar ID de Gobierno
             idGovChecks.forEach(c => c.checked = false);
@@ -8046,18 +8173,27 @@
                         var esReac = _esReaccionTipo(op.tipoIVC);
                         var esAmb = !esReac && t.indexOf('AMBIENTAL') >= 0;
                         var esEP  = !esReac && t.indexOf('ESPACIO PUBLICO') >= 0;
-                        var cP = parsearPersonal(op.profesional).length;
+                        var _pp = parsearPersonal(op.profesional);
+                        var cPtot = _pp.length;
+                        var cR = _pp.filter(function(x) { return esReferente(x.nombre); }).length;
+                        var cP = cPtot - cR;   // profesionales sin contar referentes
                         var cG = parsearPersonal(op.gestor).length;
                         var cT = parsearPersonal(op.tecnico).length;
-                        var faltaP, faltaG;
+                        var faltaP, faltaG, faltaR = 0, faltaT = 0, faltaAny = 0;
                         if (esReac) {
-                            // El equipo de reacción siempre suma 5 (3 profesionales + 2 gestores/técnicos)
-                            var necesita = Math.max(0, 5 - (cP + cG + cT));
-                            faltaP = Math.min(necesita, Math.max(0, 3 - cP));
-                            faltaG = necesita - faltaP; // el resto se completa con gestores/técnicos
+                            // Reacción: siempre 5 = 2 profesionales + 1 gestor + 1 técnico + 1 más; el referente solo entra si ya no queda nadie más
+                            var necesita = Math.max(0, 5 - (cPtot + cG + cT));
+                            var dsl = [];
+                            for (var ip = cP; ip < 2; ip++) dsl.push('P');
+                            if (cG < 1) dsl.push('G');
+                            if (cT < 1) dsl.push('T');
+                            dsl = dsl.slice(0, necesita);
+                            var _n = function(l) { return dsl.filter(function(x) { return x === l; }).length; };
+                            faltaR = _n('R'); faltaP = _n('P'); faltaG = _n('G'); faltaT = _n('T');
+                            faltaAny = necesita - dsl.length;
                         } else {
-                            faltaP = cP === 0 ? 1 : 0;
-                            faltaG = (!esAmb && !esEP && cG + cT === 0) ? 1 : 0;
+                            faltaP = cP === 0 ? 1 : 0;   // un referente solo no reemplaza al profesional
+                            faltaG = (!esAmb && !esEP && cG + cT === 0) ? 1 : 0;   // acompañante: gestor o técnico
                         }
                         var faltaEP = (esEP && cG + cT === 0) ? 1 : 0;
                         var equipo = null;
@@ -8084,23 +8220,29 @@
                         for (var i = 0; i < faltaP; i++) slots.push({ op: op, tipo: 'P', reac: esReac, area: areaProf, equipo: equipo, mov: esMov, altArea: altArea, noc: noc });
                         for (var j = 0; j < faltaG; j++) slots.push({ op: op, tipo: 'G', reac: esReac, adic: adic, area: null, equipo: equipo, noc: noc });
                         for (var k = 0; k < faltaEP; k++) slots.push({ op: op, tipo: 'EP', reac: false, area: null, equipo: null, noc: noc });
+                        for (var kr = 0; kr < faltaR; kr++) slots.push({ op: op, tipo: 'R', reac: true, area: null, equipo: equipo, noc: noc });
+                        for (var kt = 0; kt < faltaT; kt++) slots.push({ op: op, tipo: 'T', reac: true, area: null, equipo: equipo, noc: noc });
+                        for (var ka = 0; ka < faltaAny; ka++) slots.push({ op: op, tipo: 'ANY', reac: true, area: null, equipo: equipo, noc: noc });
                     });
                     if (!slots.length) return;
 
                     // 2) Candidatos estáticos por cupo (referentes, área, equipo, restricciones, descanso)
                     function listaCat(slot) {
-                        if (slot.tipo === 'P') return [['profesional', null]];
-                        if (slot.tipo === 'G') return (slot.reac || slot.adic) ? [['gestor', null], ['tecnico', null]] : [['gestor', null]];
-                        return [['gestor', null], ['tecnico', TECNICOS_ESPACIO_PUBLICO]];
+                        if (slot.tipo === 'P' || slot.tipo === 'R') return [['profesional', null]];
+                        if (slot.tipo === 'T') return [['tecnico', null]];
+                        if (slot.tipo === 'ANY') return [['gestor', null], ['tecnico', null], ['profesional', null]];
+                        if (slot.tipo === 'G' && slot.reac) return [['gestor', null]];
+                        return [['gestor', null], ['tecnico', null]];   // acompañante: primero gestores, luego técnicos (ver tierAcomp)
                     }
                     var opciones = {};
-                    slots.forEach(function(slot) {
-                        slot.cands = [];
-                        listaCat(slot).forEach(function(par) {
+                    // Construye los candidatos de un cupo; fb=true → lista de relevo (sin referentes) para completar la reacción a 5
+                    function construir(slot, pares, fb, refOnly) {
+                        var lista = [];
+                        pares.forEach(function(par) {
                             (personalData[par[0]] || []).forEach(function(p) {
                                 var san = sanitize(p.nombre);
                                 if (par[1] && par[1].indexOf(p.nombre.toUpperCase()) < 0) return;
-                                if (esReferente(p.nombre)) return;
+                                if (refOnly ? !esReferenteArea(p.nombre) : esReferente(p.nombre)) return;
                                 if (!slot.reac && SOLO_REACCION.indexOf(san) >= 0) return;
                                 var alt = false;
                                 if (slot.area && !slot.area.has(san)) {
@@ -8110,10 +8252,18 @@
                                 if (verificarRestriccion(p.nombre, slot.op.fecha, slot.op.horaInicio || '', slot.op.horaFin || '').bloqueado) return;
                                 var ds = estaEnDescanso(p.nombre, slot.op.fecha);
                                 if (ds && ds.enDescanso) return;
-                                slot.cands.push({ p: p, cat: par[0], san: san, fuera: fuera, alt: alt });
-                                if (!fuera && !alt) opciones[san] = (opciones[san] || 0) + 1;
+                                lista.push({ p: p, cat: par[0], san: san, fuera: fuera, alt: alt, tier: tierAcomp(p.nombre) });
+                                if (!fb && !fuera && !alt) opciones[san] = (opciones[san] || 0) + 1;
                             });
                         });
+                        return lista;
+                    }
+                    slots.forEach(function(slot) {
+                        slot.cands = construir(slot, listaCat(slot), false);
+                        // Reacción: si no queda nadie de la categoría pedida, se completa con cualquier otro disponible
+                        if (slot.reac && slot.tipo !== 'ANY') slot.cands2 = construir(slot, [['gestor', null], ['tecnico', null], ['profesional', null]], true);
+                        // Último recurso: referentes de área (solo si ya no queda nadie más)
+                        if (slot.reac) slot.cands3 = construir(slot, [['profesional', null]], true, true);
                     });
 
                     // 3) Estado de la semana
@@ -8142,6 +8292,7 @@
                         return ((x.fuera ? 1 : 0) - (y.fuera ? 1 : 0)) ||
                                ((x.alt ? 1 : 0) - (y.alt ? 1 : 0)) ||
                                ((W[x.san] || 0) - (W[y.san] || 0)) ||
+                               ((x.tier || 0) - (y.tier || 0)) ||
                                ((V[x.san] || 0) - (V[y.san] || 0)) ||
                                ((opciones[x.san] || 0) - (opciones[y.san] || 0)) ||
                                (U[x.san] || '').localeCompare(U[y.san] || '') ||
@@ -8156,6 +8307,8 @@
                     orden.forEach(function(slot) {
                         function pref(c) { return (slot.reac && slot.tipo === 'P' && PREF_REACCION_SEMANA.indexOf(c.san) >= 0 && !reacSem[c.san]) ? 1 : 0; }
                         var disp = slot.cands.filter(function(c) { return libre(slot, c.san); }).sort(function(x, y) { return (pref(y) - pref(x)) || cmp(x, y); });
+                        if (!disp.length && slot.cands2) disp = slot.cands2.filter(function(c) { return libre(slot, c.san); }).sort(cmp);
+                        if (!disp.length && slot.cands3) disp = slot.cands3.filter(function(c) { return libre(slot, c.san); }).sort(cmp);
                         if (!disp.length) return;
                         var c = disp[0];
                         W[c.san] = (W[c.san] || 0) + 1; V[c.san] = (V[c.san] || 0) + 1;
@@ -8168,7 +8321,7 @@
 
                     // 5) Intercambios: nadie en 0 y carga equilibrada (mueve de quien más tiene a quien menos)
                     var pool = {};
-                    slots.forEach(function(slot) { slot.cands.forEach(function(c) { pool[c.san] = c; }); });
+                    slots.forEach(function(slot) { slot.cands.forEach(function(c) { if (!esReferente(c.p.nombre)) pool[c.san] = c; }); });   // los referentes no entran en la equidad
                     for (var it = 0; it < 400; it++) {
                         var zs = Object.keys(pool).sort(function(a, b) { return (W[a] || 0) - (W[b] || 0); });
                         var hecho = false;
@@ -8223,7 +8376,7 @@
                     filas.push('<div style="color:#2563eb;font-weight:600;font-style:italic;" title="Sugerido por rotación — aún no guardado">💡 ' + par[1] + ' ' + p.nombre + '</div>');
                 });
             });
-            return filas.join('');
+            return filas.length ? '<div class="adm-only">' + filas.join('') + '</div>' : '';
         }
 
         window.aceptarSugerencias = async function(opId) {
@@ -8328,7 +8481,7 @@
                 }
                 const _sugHTML = _htmlSugerencias(_sugerenciasOp[op.id]);
                 const _btnAceptar = _sugHTML
-                    ? `<div style="margin-top:3px;"><button type="button" onclick="aceptarSugerencias('${op.id}')" style="padding:2px 8px;border:1px solid #2563eb;background:#eff6ff;color:#2563eb;border-radius:5px;font-size:0.68rem;font-weight:700;cursor:pointer;">✔ Aceptar</button></div>`
+                    ? `<div class="adm-only" style="margin-top:3px;"><button type="button" onclick="aceptarSugerencias('${op.id}')" style="padding:2px 8px;border:1px solid #2563eb;background:#eff6ff;color:#2563eb;border-radius:5px;font-size:0.68rem;font-weight:700;cursor:pointer;">✔ Aceptar</button></div>`
                     : '';
                 // Reacción: debe sumar 5; si con lo sugerido no se llega, avisar cuántos hay
                 let _avisoReac = '';
@@ -8389,13 +8542,13 @@
                         <td><span class="status-badge status-${op.estado.toLowerCase()}">${op.estado}</span></td>
                         <td>
                             <div class="actions">
-                                <button class="action-btn" style="background: #3b82f6;" onclick="window.openVehiculoModal('${op.id}')">🚗 Vehículo</button>
+                                <button class="action-btn adm-only" style="background: #3b82f6;" onclick="window.openVehiculoModal('${op.id}')">🚗 Vehículo</button>
                                 <button class="action-btn" style="background: var(--accent);" onclick="window.openEntregablesModal('${op.id}')">📋 Entregables</button>
-                                <button class="action-btn" style="background:#7c3aed;" onclick="window.duplicarOperativo('${op.id}')">📋 Duplicar</button>
-                                <button class="action-btn" style="background:#0ea5e9;" onclick="window.abrirActa('${op.id}')">📝 Acta</button>
-                                <button class="action-btn" style="background:${op.prensa ? '#7c3aed' : '#e9d5ff'};color:${op.prensa ? '#fff' : '#7c3aed'};border:2px solid #7c3aed;" onclick="window.togglePrensaTabla('${op.id}', this)" title="${op.prensa ? 'Prensa activa — clic para desactivar' : 'Clic para activar prensa'}">📷 Prensa</button>
-                                <button class="action-btn edit" onclick="window.openEditarOperativoModal('${op.id}')">✏️ Editar</button>
-                                <button class="action-btn delete" onclick="window.deleteOperativo('${op.id}')">Eliminar</button>
+                                <button class="action-btn adm-only" style="background:#7c3aed;" onclick="window.duplicarOperativo('${op.id}')">📋 Duplicar</button>
+                                <button class="action-btn adm-only" style="background:#0ea5e9;" onclick="window.abrirActa('${op.id}')">📝 Acta</button>
+                                <button class="action-btn adm-only" style="background:${op.prensa ? '#7c3aed' : '#e9d5ff'};color:${op.prensa ? '#fff' : '#7c3aed'};border:2px solid #7c3aed;" onclick="window.togglePrensaTabla('${op.id}', this)" title="${op.prensa ? 'Prensa activa — clic para desactivar' : 'Clic para activar prensa'}">📷 Prensa</button>
+                                <button class="action-btn edit adm-only" onclick="window.openEditarOperativoModal('${op.id}')">✏️ Editar</button>
+                                <button class="action-btn delete adm-only" onclick="window.deleteOperativo('${op.id}')">Eliminar</button>
                             </div>
                         </td>
                     </tr>
@@ -13168,7 +13321,7 @@
                 }
 
                 return `
-                    <div class="timeline-event" onclick="window.openEditarOperativoModal('${op.id}')" style="cursor: pointer; border-left-color: ${
+                    <div class="timeline-event" onclick="if(window.__esAdmin)window.openEditarOperativoModal('${op.id}')" style="cursor: pointer; border-left-color: ${
                         op.estado === 'CONFIRMADO' ? '#10b981' :
                         op.estado === 'PENDIENTE' ? '#f59e0b' :
                         op.estado === 'CANCELADO' ? '#ef4444' : '#3b82f6'
@@ -13223,10 +13376,11 @@
                         </div>
                         ${op.observaciones ? '<div style="margin-top: 1rem; padding: 0.75rem; background: #f8fafc; border-radius: 6px;"><div class="timeline-event-label">Observaciones</div><div style="font-size: 0.85rem; color: var(--text-primary); margin-top: 0.25rem;">' + op.observaciones + '</div></div>' : ''}
                         <div class="actions" style="margin-top: 1rem; justify-content: flex-end;">
-                            <button class="action-btn" style="background:#0ea5e9;" onclick="window.abrirActa('${op.id}')">📝 Acta</button>
-                            <button class="action-btn" style="background:#7c3aed;" onclick="window.duplicarOperativo('${op.id}')">📋 Duplicar</button>
-                            <button class="action-btn edit" onclick="window.openEditarOperativoModal('${op.id}')">✏️ Editar</button>
-                            <button class="action-btn delete" onclick="window.deleteOperativo('${op.id}')">Eliminar</button>
+                            <button class="action-btn" style="background: var(--accent);" onclick="event.stopPropagation(); window.openEntregablesModal('${op.id}')">📋 Entregables</button>
+                            <button class="action-btn adm-only" style="background:#0ea5e9;" onclick="window.abrirActa('${op.id}')">📝 Acta</button>
+                            <button class="action-btn adm-only" style="background:#7c3aed;" onclick="window.duplicarOperativo('${op.id}')">📋 Duplicar</button>
+                            <button class="action-btn edit adm-only" onclick="window.openEditarOperativoModal('${op.id}')">✏️ Editar</button>
+                            <button class="action-btn delete adm-only" onclick="window.deleteOperativo('${op.id}')">Eliminar</button>
                         </div>
                     </div>
                 `;
@@ -14192,10 +14346,11 @@
             statusEl.innerHTML = '✅ <b>' + guardados + ' operativos guardados</b> en Firebase' +
                 (errores > 0 ? ' · ⚠️ ' + errores + ' errores' : '') +
                 '. La programación se actualizará automáticamente.' +
+                '<br><span style="font-size:0.8rem;color:#1e40af;">💡 El personal sugerido aparece <b>en azul</b> en la tabla: revísalo y apruébalo con <b>✔ Aceptar</b>.</span>' +
                 '<br><span style="font-size:0.78rem;color:#64748b;">Puedes revertir esta importación desde el botón <b>📥 Importar Excel → Ver Historial</b>.</span>';
             btn.textContent = '✅ Guardado';
             _impOperativos = [];
-            setTimeout(function() { window.cerrarImportarExcel(); }, 4000);
+            setTimeout(function() { window.cerrarImportarExcel(); if (window._mostrarSeccion) window._mostrarSeccion('verOperativos'); }, 4000);
         };
 
         // ── Corrección puntual de nombres mal escritos en Firebase ──────────
@@ -16802,7 +16957,6 @@
                 {nombre: 'CORONEL WILSON VERGARA', celular: ''},
                 {nombre: 'DANIELA MARTINEZ', celular: ''},
                 {nombre: 'DAVID ALBA', celular: ''},
-                {nombre: 'DORIS MARTINEZ', celular: ''},
                 {nombre: 'FUAD CHADID', celular: ''},
                 {nombre: 'GERMAN ARDILA', celular: ''},
                 {nombre: 'HECTOR RAMIREZ', celular: ''},
