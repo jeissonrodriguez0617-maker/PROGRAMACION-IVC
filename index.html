@@ -2167,7 +2167,7 @@
             </div>
 
             <div class="modal-actions">
-                <button class="modal-btn modal-btn-save" onclick="saveEntregables()">💾 Guardar Cambios</button>
+                <button class="modal-btn modal-btn-save" onclick="saveEntregables()">💾 Guardar y siguiente →</button>
                 <button class="modal-btn modal-btn-cancel" onclick="closeEntregablesModal()">✕ Cancelar</button>
             </div>
         </div>
@@ -6291,7 +6291,12 @@
                     });
                 }
 
-                operativosFiltradosParaNavegacion = opsPend.length > 0 ? opsPend : operativos;
+                // Desde la tabla Faltantes IVC se navega por TODAS las actividades de la tabla (en su orden)
+                var _ids = [], _vistos = {};
+                (window._faltRowsRef || []).forEach(function(r) { if (!_vistos[r.opId]) { _vistos[r.opId] = 1; _ids.push(r.opId); } });
+                var _listaF = _ids.map(function(id) { return operativos.find(function(o) { return o.id === id; }); }).filter(Boolean);
+                operativosFiltradosParaNavegacion = _listaF.some(function(o) { return o.id === opId; })
+                    ? _listaF : (opsPend.length > 0 ? opsPend : operativos);
                 window.openEntregablesModal(opId);
             } catch(err) {
                 console.error('[IVC] faltGestionar error:', err);
@@ -6880,9 +6885,19 @@ function tierAcomp(nombre) {
         }
         // Operativos adicionales a IVC (SYC, etc.): NO son IVC, ni reacción, ni reunión/capacitación.
         // Se sugieren siempre 2 personas: 1 profesional/abogado + 1 gestor o técnico.
+        // Supervisión (solo Alejandro Fernandez y el Coronel), reuniones, mesas, consejos, juntas, comités:
+        // la app NO sugiere personal; queda solo lo que se ponga a mano.
+        function esSoloManual(tipo) {
+            var t = sanitize(tipo || '');
+            return ['SUPERVIS', 'REUNI', 'MESA', 'CONSEJO', 'JUNTA', 'COMITE', 'CAPACIT', 'SUBSANA', 'APOYO ADMIN', 'SESION']
+                .some(function(k) { return t.indexOf(k) >= 0; });
+        }
+        var SUPERVISORES = ['ALEJANDRO FERNANDEZ', 'CORONEL WILSON VERGARA'];
+        function esSupervision(tipo) { return sanitize(tipo || '').indexOf('SUPERVIS') >= 0; }
         function esOperativoAdicional(tipo) {
             var t = sanitize(tipo || '');
             if (!t || t === 'OTRO') return false;
+            if (esSoloManual(tipo)) return false;
             if (esOperativoCompleto(tipo)) return false;
             if (t.indexOf('DISPONIBILIDAD') >= 0 || t.indexOf('REACCION') >= 0) return false;
             if (esReunionOCapacitacion(tipo)) return false;
@@ -6893,6 +6908,28 @@ function tierAcomp(nombre) {
             var horaIni = document.getElementById('horaInicio') ? document.getElementById('horaInicio').value : '';
             var tipoSel = tipoEfectivoOperativo();
             if (!fecha || !tipoSel) return;
+            if (esSupervision(tipoSel)) {
+                personalSeleccionado.profesional = SUPERVISORES.map(function(nom) {
+                    return (personalData.profesional || []).find(function(x) { return sanitize(x.nombre) === sanitize(nom); }) || { nombre: nom, celular: '' };
+                });
+                personalSeleccionado.gestor = []; personalSeleccionado.tecnico = [];
+                window._autoReaccionAplicada = true;
+                window._sugFormPendiente = true;
+                ['profesional', 'gestor', 'tecnico'].forEach(function(cat) {
+                    var cont = document.getElementById(cat + 'Options');
+                    if (cont) {
+                        cont.querySelectorAll('.personal-option:not(.todos-option)').forEach(function(opt) {
+                            var p = personalData[cat][parseInt(opt.dataset.index)];
+                            opt.classList.toggle('selected', !!(p && personalSeleccionado[cat].some(function(x){ return x.nombre === p.nombre; })));
+                        });
+                        actualizarEstadoTodos(cat);
+                    }
+                    renderizarTags(cat);
+                });
+                _bannerSugForm();
+                return;
+            }
+            if (esSoloManual(tipoSel)) return;
             var t = sanitize(tipoSel);
             var esAdicional = esOperativoAdicional(tipoSel);
             var esAmbiental = t.indexOf('AMBIENTAL') >= 0;
@@ -7034,7 +7071,7 @@ function tierAcomp(nombre) {
             var tipoSel = tipoEfectivoOperativo();
             var t = sanitize(tipoSel);
             if (t.indexOf('DISPONIBILIDAD') >= 0 || t.indexOf('REACCION') >= 0) { window._filtroDisponibilidadActivo = true; autoSeleccionarReaccion(); }
-            else if (esOperativoCompleto(tipoSel) || esOperativoAdicional(tipoSel)) autoSeleccionarOperativo();
+            else if (esSupervision(tipoSel) || (!esSoloManual(tipoSel) && (esOperativoCompleto(tipoSel) || esOperativoAdicional(tipoSel)))) autoSeleccionarOperativo();
         };
         function _autoPersonalSiAplica() {
             var vacia = !personalSeleccionado.profesional.length && !personalSeleccionado.gestor.length && !personalSeleccionado.tecnico.length;
@@ -7042,7 +7079,7 @@ function tierAcomp(nombre) {
             var tipoSel = tipoEfectivoOperativo();
             var t = sanitize(tipoSel);
             if (window._filtroDisponibilidadActivo) autoSeleccionarReaccion();
-            else if (tipoSel && t !== 'OTRO' && (esOperativoCompleto(tipoSel) || esOperativoAdicional(tipoSel))) autoSeleccionarOperativo();
+            else if (tipoSel && t !== 'OTRO' && (esSupervision(tipoSel) || (!esSoloManual(tipoSel) && (esOperativoCompleto(tipoSel) || esOperativoAdicional(tipoSel))))) autoSeleccionarOperativo();
         }
 
         // Renderizar opciones
@@ -8157,6 +8194,7 @@ function tierAcomp(nombre) {
                 var pendientes = vivos.filter(function(op) {
                     if (op.fecha < hoy) return false;
                     if (esReunionOCapacitacion(op.tipoIVC)) return false;
+                    if (esSoloManual(op.tipoIVC)) return false;
                     return _esReaccionTipo(op.tipoIVC) || esOperativoCompleto(op.tipoIVC) || esOperativoAdicional(op.tipoIVC);
                 });
                 var porSemana = {};
@@ -8364,6 +8402,19 @@ function tierAcomp(nombre) {
                         asigs.push({ san: h.c.san, fecha: h.slot.op.fecha, eq: true, reac: h.slot.reac, mov: !!h.slot.mov, noc: !!h.slot.noc, opId: id });
                     });
                 });
+                // Supervisión: solo van Alejandro Fernandez y el Coronel Wilson Vergara
+                vivos.forEach(function(op) {
+                    if (op.fecha < hoy || !esSupervision(op.tipoIVC)) return;
+                    var ya = {};
+                    _asignadosOp(op).forEach(function(a) { ya[a.san] = true; });
+                    SUPERVISORES.forEach(function(nom) {
+                        var san = sanitize(nom);
+                        if (ya[san]) return;
+                        var per = (personalData.profesional || []).find(function(x) { return sanitize(x.nombre) === san; }) || { nombre: nom, celular: '' };
+                        var o = res[op.id] = res[op.id] || { profesional: [], gestor: [], tecnico: [] };
+                        o.profesional.push(per);
+                    });
+                });
             } catch (err) { console.error('Error calculando sugerencias', err); }
             return res;
         }
@@ -8424,7 +8475,7 @@ function tierAcomp(nombre) {
                         </td>
                     </tr>
                 `;
-                operativosFiltradosParaNavegacion = [];
+                if (!document.getElementById('entregablesModal').classList.contains('active')) operativosFiltradosParaNavegacion = [];
                 return;
             }
 
@@ -8441,7 +8492,8 @@ function tierAcomp(nombre) {
             });
 
             // Guardar lista ordenada para navegación en modal
-            operativosFiltradosParaNavegacion = sorted;
+            // Con el modal de entregables abierto (revisión de faltantes) no se pisa la lista de navegación
+            if (!document.getElementById('entregablesModal').classList.contains('active')) operativosFiltradosParaNavegacion = sorted;
 
             tbody.innerHTML = sorted.map(op => {
                 const vehiculosText = op.solicitudVehiculos || '';
@@ -12016,6 +12068,14 @@ function tierAcomp(nombre) {
             }
         }
 
+        window._toastIVC = function(msg) {
+            var t = document.createElement('div');
+            t.textContent = msg;
+            t.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#166534;color:#fff;padding:10px 18px;border-radius:10px;font-weight:700;font-size:0.9rem;z-index:300000;box-shadow:0 6px 20px rgba(0,0,0,.3);';
+            document.body.appendChild(t);
+            setTimeout(function() { t.remove(); }, 1800);
+        };
+
         // Navegar entre operativos
         window.navegarOperativo = function(direccion) {
             const nuevoIndice = indiceOperativoActual + direccion;
@@ -12146,7 +12206,11 @@ function tierAcomp(nombre) {
                 // Limpiar asistencia temporal
                 asistenciaTemporal = {};
                 
-                alert('\u2705 Entregables y asistencia actualizados correctamente');
+                // Siguiente actividad de la lista (se salta las canceladas)
+                var _lstNav = operativosFiltradosParaNavegacion || [], _sigOp = null;
+                for (var _k = indiceOperativoActual + 1; _k < _lstNav.length; _k++) {
+                    if (!(_lstNav[_k].estado && String(_lstNav[_k].estado).toUpperCase() === 'CANCELADO')) { _sigOp = _lstNav[_k]; break; }
+                }
                 // Refrescar tabla Faltantes IVC y Asistencia
                 if (typeof window.aplicarFiltrosFaltantes === 'function') {
                     try { window.aplicarFiltrosFaltantes(); } catch(e) {}
@@ -12154,7 +12218,15 @@ function tierAcomp(nombre) {
                 if (typeof window.aplicarFiltroAsistencia === 'function') {
                     try { window.aplicarFiltroAsistencia(); } catch(e) {}
                 }
-                window.closeEntregablesModal();
+                if (_sigOp) {
+                    // Se queda en la revisión: pasa a la siguiente actividad (← Anterior para volver)
+                    window._toastIVC('✅ Guardado — siguiente actividad');
+                    asistenciaTemporal = {};
+                    window.openEntregablesModal(_sigOp.id);
+                } else {
+                    window._toastIVC('✅ Guardado — era la última actividad de la lista');
+                    window.closeEntregablesModal();
+                }
 
                 // Restaurar filtros globales sin pisar filtroGlobal en memoria
                 // restaurar tipos multi-select
