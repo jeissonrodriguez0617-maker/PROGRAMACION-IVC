@@ -2071,7 +2071,9 @@
     <!-- Modal de Control de Entregables -->
     <div class="modal-overlay" id="entregablesModal" style="z-index:10010;">
         <div class="modal-content">
-            <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; gap: 1rem;">
+            <!-- Cabecera + datos del operativo: quedan fijos arriba al desplazarse -->
+            <div id="entStickyTop" style="max-width:none;align-self:stretch;width:calc(100% + 5rem);flex-shrink:0;box-sizing:border-box;position:sticky;top:-2.5rem;z-index:20;background:white;margin:-2.5rem -2.5rem 1rem;padding:1.1rem 2.5rem 0.6rem;box-shadow:0 6px 10px -8px rgba(0,0,0,.35);">
+            <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom:0.8rem; padding-bottom:0.6rem;">
                 <button id="btnOperativoAnterior" onclick="navegarOperativo(-1)" style="background: #3b82f6; color: white; border: none; padding: 0.8rem 1.2rem; border-radius: 10px; cursor: pointer; font-weight: 600; font-size: 1.1rem; transition: all 0.3s; display: flex; align-items: center; gap: 0.5rem;" onmouseover="this.style.background='#2563eb'" onmouseout="this.style.background='#3b82f6'">
                     <span>←</span>
                     <span style="font-size: 0.9rem;">Anterior</span>
@@ -2089,8 +2091,9 @@
                 <button class="modal-close" onclick="closeEntregablesModal()" style="margin-left: 1rem;">✕ Cerrar</button>
             </div>
 
-            <div id="modalOperativoInfo" style="background: #e0f2fe; padding: 1rem; border-radius: 8px; margin-bottom: 2rem;">
+            <div id="modalOperativoInfo" style="background: #e0f2fe; padding: 0.7rem 1rem; border-radius: 8px; margin-bottom: 0;">
                 <!-- Se llena dinámicamente -->
+            </div>
             </div>
 
             <!-- Control de Asistencia -->
@@ -2662,6 +2665,12 @@
         ._sb-item:hover { background:rgba(255,255,255,0.14); color:#fff; }
         ._sb-item._sb-activo { background:rgba(255,255,255,0.22); color:#fff; border-color:rgba(255,255,255,0.35); }
         ._sg-arrow { font-size:0.65rem; transition:transform .2s; }
+        /* Entregables: cabecera y datos del operativo compactos (quedan fijos arriba) */
+        #entStickyTop .modal-title { font-size: 1.25rem !important; white-space: nowrap; }
+        #entStickyTop .modal-header button { padding: 0.45rem 0.8rem !important; font-size: 0.8rem !important; }
+        #entStickyTop .modal-header { margin-bottom: 0.5rem !important; padding-bottom: 0.4rem !important; }
+        #modalOperativoInfo { font-size: 0.8rem !important; line-height: 1.35 !important; padding: 0.5rem 0.8rem !important; }
+        #modalOperativoInfo * { font-size: 0.82rem !important; margin-top: 0 !important; margin-bottom: 0 !important; }
         ._adm-btn { width:100%;background:rgba(255,255,255,0.12);color:#fff;border:1.5px solid rgba(255,255,255,0.35);
             padding:9px 12px;border-radius:9px;font-weight:800;font-size:0.82rem;cursor:pointer;text-align:left; }
         ._adm-btn:hover { background:rgba(255,255,255,0.22); }
