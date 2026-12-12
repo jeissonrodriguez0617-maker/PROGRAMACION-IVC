@@ -2464,7 +2464,7 @@
           <div>
             <div style="font-size:1.1rem;font-weight:800;color:white;">🚫 Disponibilidad Semanal</div>
             <div style="font-size:0.78rem;color:rgba(255,255,255,0.8);margin-top:2px;">
-              Reporta los días de la próxima semana en que no podrás asistir a operativos (Lun–Vie)
+              Reporta los días de la próxima semana en que no podrás asistir a operativos (Lun–Dom)
             </div>
           </div>
           <button onclick="window.cerrarReporteDiasNoDisp()"
@@ -2496,13 +2496,13 @@
           <!-- Días selector -->
           <div style="margin-bottom:1rem;">
             <label style="display:block;font-weight:700;font-size:0.85rem;color:#1e293b;margin-bottom:6px;">
-              📆 Días no disponibles <span style="color:#dc2626;">(máx. 2, solo Lun–Vie)</span>
+              📆 Días no disponibles <span style="color:#dc2626;">(máx. 2 entre semana · sábado y domingo se reportan aparte)</span>
             </label>
-            <div id="dndDiasGrid" style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;">
-              <!-- Lun–Vie generado dinámicamente -->
+            <div id="dndDiasGrid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;">
+              <!-- Lun–Dom generado dinámicamente -->
             </div>
             <div id="dndLimiteMsg" style="display:none;color:#dc2626;font-size:0.78rem;margin-top:6px;font-weight:600;">
-              ⚠️ Solo puedes seleccionar hasta 2 días.
+              ⚠️ Solo puedes seleccionar hasta 2 días entre semana (sábado y domingo no cuentan).
             </div>
           </div>
 
@@ -7245,7 +7245,7 @@ function tierAcomp(nombre) {
                     var _semReg    = _diasNoDispDB ? _diasNoDispDB[_lunesReg] : null;
                     var _keyReg    = person.nombre.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Z0-9]/gi,'_');
                     var _repReg    = _semReg ? _semReg[_keyReg] : null;
-                    var _DM        = {1:'Lunes',2:'Martes',3:'Miércoles',4:'Jueves',5:'Viernes'};
+                    var _DM        = {1:'Lunes',2:'Martes',3:'Miércoles',4:'Jueves',5:'Viernes',6:'Sábado',0:'Domingo'};
                     var _dowReg    = new Date(_fecha + 'T12:00:00').getDay();
                     _diaNomReg = _DM[_dowReg];
                     _noDespDia = _repReg && _repReg.dias && _diaNomReg && _repReg.dias.indexOf(_diaNomReg) >= 0;
@@ -12527,7 +12527,7 @@ function tierAcomp(nombre) {
         
         // ── Reporte Días No Disponibles Semanal ──────────────────────────────
         (function() {
-            var DIAS = ['Lunes','Martes','Miércoles','Jueves','Viernes'];
+            var DIAS = ['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
 
             // Retorna la semana SIGUIENTE (lunes a viernes)
             function getSemanaProxima() {
@@ -12535,7 +12535,7 @@ function tierAcomp(nombre) {
                 var dow = hoy.getDay();
                 var diffL = dow === 0 ? 1 : 8 - dow; // días hasta el próximo lunes
                 var lunes = new Date(hoy); lunes.setDate(hoy.getDate() + diffL);
-                var viernes = new Date(lunes); viernes.setDate(lunes.getDate() + 4);
+                var viernes = new Date(lunes); viernes.setDate(lunes.getDate() + 6);   // fin de semana = domingo
                 function iso(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
                 return { lunes: lunes, viernes: viernes, isoL: iso(lunes), isoV: iso(viernes) };
             }
@@ -12558,10 +12558,10 @@ function tierAcomp(nombre) {
                 var grid = document.getElementById('dndDiasGrid');
                 if (!grid) return;
                 grid.innerHTML = '';
-                for (var i = 0; i < 5; i++) {
+                for (var i = 0; i < 7; i++) {
                     var fecha = new Date(semana.lunes);
                     fecha.setDate(semana.lunes.getDate() + i);
-                    var isoF = semana.isoL.slice(0,8) + String(fecha.getDate()).padStart(2,'0');
+                    var isoF = fecha.getFullYear() + '-' + String(fecha.getMonth()+1).padStart(2,'0') + '-' + String(fecha.getDate()).padStart(2,'0');
                     var btn = document.createElement('button');
                     btn.type = 'button';
                     btn.dataset.fecha = isoF;
@@ -12576,10 +12576,11 @@ function tierAcomp(nombre) {
             }
 
             function _toggleDia(btn) {
-                var activos = document.querySelectorAll('#dndDiasGrid button.dnd-sel');
+                var activos = Array.from(document.querySelectorAll('#dndDiasGrid button.dnd-sel')).filter(function(b) { return b.dataset.dia !== 'Sábado' && b.dataset.dia !== 'Domingo'; });
                 var yaSeleccionado = btn.classList.contains('dnd-sel');
+                var esFinde = btn.dataset.dia === 'Sábado' || btn.dataset.dia === 'Domingo';
                 var limMsg = document.getElementById('dndLimiteMsg');
-                if (!yaSeleccionado && activos.length >= 2) {
+                if (!yaSeleccionado && !esFinde && activos.length >= 2) {
                     limMsg.style.display = 'block';
                     return;
                 }
@@ -12653,7 +12654,7 @@ function tierAcomp(nombre) {
                 var _semIni = sem.isoL, _semFin = sem.isoV;
                 var label = document.getElementById('dndSemanaLabel');
                 if (label) label.textContent = 'Lunes ' + sem.lunes.toLocaleDateString('es-ES',{day:'numeric',month:'long'}) +
-                    ' — Viernes ' + sem.viernes.toLocaleDateString('es-ES',{day:'numeric',month:'long',year:'numeric'});
+                    ' — Domingo ' + sem.viernes.toLocaleDateString('es-ES',{day:'numeric',month:'long',year:'numeric'});
                 poblarContratistas();
                 generarDias(sem);
                 document.getElementById('dndMotivo').value = '';
@@ -12859,7 +12860,7 @@ function tierAcomp(nombre) {
                         var _semDisp   = _diasNoDispDB ? _diasNoDispDB[_lunesDisp] : null;
                         var _keyDisp   = persona.nombre.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Z0-9]/gi,'_');
                         var _repDisp   = _semDisp ? _semDisp[_keyDisp] : null;
-                        var _DIAS_MAP  = {1:'Lunes',2:'Martes',3:'Miércoles',4:'Jueves',5:'Viernes'};
+                        var _DIAS_MAP  = {1:'Lunes',2:'Martes',3:'Miércoles',4:'Jueves',5:'Viernes',6:'Sábado',0:'Domingo'};
                         var _dowDisp   = new Date(_fechaEdit + 'T12:00:00').getDay();
                         _diaDisp   = _DIAS_MAP[_dowDisp];
                         _noDiaDisp = _repDisp && _repDisp.dias && _diaDisp && _repDisp.dias.indexOf(_diaDisp) >= 0;
@@ -14704,7 +14705,7 @@ function tierAcomp(nombre) {
                     var keyND = nombre.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Z0-9]/gi, '_');
                     var reporte = semanaDB[keyND];
                     if (reporte && reporte.dias && reporte.dias.length > 0) {
-                        var DIAS_MAP = {1:'Lunes',2:'Martes',3:'Miércoles',4:'Jueves',5:'Viernes'};
+                        var DIAS_MAP = {1:'Lunes',2:'Martes',3:'Miércoles',4:'Jueves',5:'Viernes',6:'Sábado',0:'Domingo'};
                         var dowFecha = new Date(fecha + 'T12:00:00').getDay();
                         var nombreDia = DIAS_MAP[dowFecha];
                         if (nombreDia && reporte.dias.indexOf(nombreDia) >= 0) {
@@ -14787,7 +14788,7 @@ function tierAcomp(nombre) {
             // De -2 semanas a +4 semanas
             for (var i = -2; i <= 4; i++) {
                 var lunes = new Date(lunesHoy); lunes.setDate(lunesHoy.getDate() + i*7);
-                var viernes = new Date(lunes); viernes.setDate(lunes.getDate() + 4);
+                var viernes = new Date(lunes); viernes.setDate(lunes.getDate() + 6);
                 var isoL = iso(lunes);
                 var label = lunes.toLocaleDateString('es-ES',{day:'numeric',month:'short'}) +
                     ' — ' + viernes.toLocaleDateString('es-ES',{day:'numeric',month:'short',year:'numeric'});
@@ -14813,10 +14814,10 @@ function tierAcomp(nombre) {
 
             // Calcular días de la semana
             var lunes = new Date(lunesISO + 'T12:00:00');
-            var DIAS = ['Lunes','Martes','Miércoles','Jueves','Viernes'];
+            var DIAS = ['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
             var DL   = ['Dom','Lun','Mar','Mie','Jue','Vie','Sab'];
             var diasSemana = [];
-            for (var i = 0; i < 5; i++) {
+            for (var i = 0; i < 7; i++) {
                 var d = new Date(lunes); d.setDate(lunes.getDate() + i);
                 diasSemana.push({ nombre: DIAS[i], iso: d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'), fecha: d });
             }
@@ -14851,7 +14852,7 @@ function tierAcomp(nombre) {
             html += '<thead><tr style="background:#1e40af;color:white;">';
             html += '<th style="padding:8px 12px;text-align:left;border-radius:8px 0 0 0;min-width:160px;">Contratista</th>';
             diasSemana.forEach(function(d) {
-                html += '<th style="padding:8px 10px;text-align:center;min-width:80px;">' +
+                html += '<th style="padding:8px 8px;text-align:center;min-width:62px;">' +
                     d.nombre.substring(0,3) + '<br><span style="font-weight:400;font-size:0.75rem;">' +
                     d.fecha.getDate() + '/' + (d.fecha.getMonth()+1) + '</span></th>';
             });
@@ -14939,7 +14940,7 @@ function tierAcomp(nombre) {
             var snap = await get(ref(database, 'dias_no_disp/' + lunesISO + '/' + keyND));
             var val = snap.exists() ? snap.val() : { dias: [], motivo: '' };
 
-            var DIAS = ['Lunes','Martes','Miércoles','Jueves','Viernes'];
+            var DIAS = ['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
             var diasHtml = DIAS.map(function(d) {
                 var sel = (val.dias||[]).indexOf(d) >= 0;
                 return '<label style="display:inline-flex;align-items:center;gap:4px;margin-right:10px;font-size:0.82rem;cursor:pointer;">' +
@@ -14957,9 +14958,9 @@ function tierAcomp(nombre) {
                 '<div style="font-weight:800;font-size:1rem;color:#1e293b;margin-bottom:4px;">✏️ Editar disponibilidad semanal</div>' +
                 '<div style="font-size:0.78rem;color:#64748b;margin-bottom:1rem;">' + nombre + ' — semana del ' + lunesISO + '</div>' +
                 '<div style="margin-bottom:1rem;">' +
-                    '<div style="font-size:0.75rem;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:6px;">Días no disponibles (máx. 2)</div>' +
+                    '<div style="font-size:0.75rem;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:6px;">Días no disponibles (máx. 2 entre semana · sábado y domingo aparte)</div>' +
                     '<div>' + diasHtml + '</div>' +
-                    '<div id="_ndLimMsg" style="color:#dc2626;font-size:0.75rem;margin-top:4px;display:none;">⚠️ Máximo 2 días.</div>' +
+                    '<div id="_ndLimMsg" style="color:#dc2626;font-size:0.75rem;margin-top:4px;display:none;">⚠️ Máximo 2 días entre semana.</div>' +
                 '</div>' +
                 '<div style="margin-bottom:1.2rem;">' +
                     '<div style="font-size:0.75rem;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:4px;">Motivo (opcional)</div>' +
@@ -14977,9 +14978,9 @@ function tierAcomp(nombre) {
             // Limitar a 2 días
             modal.querySelectorAll('._nd-dia-chk').forEach(function(chk) {
                 chk.addEventListener('change', function() {
-                    var activos = modal.querySelectorAll('._nd-dia-chk:checked');
+                    var activos = Array.from(modal.querySelectorAll('._nd-dia-chk:checked')).filter(function(c) { return c.value !== 'Sábado' && c.value !== 'Domingo'; });
                     var limMsg = document.getElementById('_ndLimMsg');
-                    if (activos.length > 2) { this.checked = false; limMsg.style.display='block'; }
+                    if (activos.length > 2 && this.value !== 'Sábado' && this.value !== 'Domingo') { this.checked = false; limMsg.style.display='block'; }
                     else limMsg.style.display='none';
                 });
             });
