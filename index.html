@@ -15150,17 +15150,23 @@ function tierAcomp(nombre) {
             document.querySelectorAll('.rest-franja-row').forEach(function(row) {
                 var ini = row.querySelector('.rest-franja-ini').value;
                 var fin = row.querySelector('.rest-franja-fin').value;
-                if (ini && fin && ini < fin) { franjas.push({ ini: ini, fin: fin }); }
-                else if (ini && fin) { alert('Franja invalida: ' + ini + ' - ' + fin); franjaOk = false; }
+                // fin menor que inicio = franja nocturna que cruza la medianoche (p. ej. 22:00 a 06:00)
+                if (ini && fin && ini !== fin) { franjas.push({ ini: ini, fin: fin }); }
+                else if (ini || fin) { alert('Franja incompleta o inválida: ' + (ini || '--:--') + ' a ' + (fin || '--:--')); franjaOk = false; }
             });
             if (!franjaOk) return;
-            if (dias.length === 0 && franjas.length === 0) { alert('Selecciona al menos un dia o una franja horaria'); return; }
+            if (dias.length === 0 && franjas.length === 0) {
+                // Si se desmarcó todo en alguien que ya tenía restricciones, se ofrece quitarlas
+                if (_restriccionesDB[sanitize(nombre).replace(/[^A-Z0-9]/g, '_')]) return window.borrarRestriccion();
+                alert('Selecciona al menos un dia o una franja horaria'); return;
+            }
             var obs = document.getElementById('restObservacion').value.trim();
             var key = sanitize(nombre).replace(/[^A-Z0-9]/g, '_');
             try {
                 var _prev = _restriccionesDB[key] || {};
                 var _nuevo = { nombre: nombre, diasSemana: dias, franjas: franjas, observacion: obs };
                 if (_prev.infoContrato) _nuevo.infoContrato = _prev.infoContrato;
+                if (_prev.adicionTiempo) _nuevo.adicionTiempo = _prev.adicionTiempo;
                 await set(ref(database, 'restricciones/' + key), _nuevo);
                 alert('Restricciones guardadas para ' + nombre);
                 window.abrirRestricciones();
