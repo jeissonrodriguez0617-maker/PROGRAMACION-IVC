@@ -9671,15 +9671,36 @@ function tierAcomp(nombre) {
             console.log('[IVC] duplicarOperativo:', id, '- editingId=null, nuevo registro al guardar');
         };
 
-        window.deleteOperativo = async function(id) {
-            if (confirm('¿Estás seguro de eliminar este operativo?')) {
+        // Confirmación dentro de la página: si el navegador bloquea confirm(), el botón no hacía nada
+        window.deleteOperativo = function(id) {
+            var previo = document.getElementById('_modalEliminarOp'); if (previo) previo.remove();
+            var op = operativos.find(function(o) { return o.id === id; }) || {};
+            var m = document.createElement('div');
+            m.id = '_modalEliminarOp';
+            m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:40000;display:flex;align-items:center;justify-content:center;padding:1rem;';
+            m.innerHTML = '<div style="background:#fff;border-radius:14px;padding:1.5rem;max-width:420px;width:100%;">' +
+                '<div style="font-weight:800;font-size:1.05rem;color:#991b1b;margin-bottom:8px;">¿Eliminar este operativo?</div>' +
+                '<div data-det style="font-size:0.85rem;color:#475569;margin-bottom:1rem;"></div>' +
+                '<div data-err style="display:none;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:8px;padding:8px;font-size:0.82rem;margin-bottom:1rem;"></div>' +
+                '<div style="display:flex;gap:8px;justify-content:flex-end;">' +
+                '<button type="button" data-no style="padding:9px 16px;border:none;border-radius:8px;background:#f1f5f9;color:#475569;font-weight:600;cursor:pointer;">Cancelar</button>' +
+                '<button type="button" data-si style="padding:9px 16px;border:none;border-radius:8px;background:#dc2626;color:#fff;font-weight:700;cursor:pointer;">Sí, eliminar</button></div></div>';
+            m.querySelector('[data-det]').textContent = [op.fecha, op.horario, op.tipoIVC, op.ubicacion].filter(Boolean).join(' · ');
+            var si = m.querySelector('[data-si]'), err = m.querySelector('[data-err]');
+            function fallo(texto) { err.textContent = texto; err.style.display = 'block'; si.disabled = false; si.textContent = 'Sí, eliminar'; }
+            m.querySelector('[data-no]').onclick = function() { m.remove(); };
+            si.onclick = async function() {
+                si.disabled = true; si.textContent = 'Eliminando…'; err.style.display = 'none';
+                var espera = setTimeout(function() { fallo('Firebase no responde. Revisa tu conexión a internet.'); }, 10000);
                 try {
                     await remove(ref(database, 'operativos/' + id));
+                    clearTimeout(espera); m.remove();
                 } catch (error) {
-                    console.error('Error:', error);
-                    alert('Error al eliminar. Por favor intenta de nuevo.');
+                    clearTimeout(espera); console.error('Error:', error);
+                    fallo('No se pudo eliminar: ' + (error && error.message || error));
                 }
-            }
+            };
+            document.body.appendChild(m);
         };
 
         window.exportToExcel = function() {
