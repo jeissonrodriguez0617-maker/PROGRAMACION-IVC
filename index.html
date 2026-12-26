@@ -15256,6 +15256,7 @@ function tierAcomp(nombre) {
             document.getElementById('modalContratosIVC').style.display = 'none';
         };
         
+        window.cargarTablaContratos = cargarTablaContratos;   // para el botón Actualizar
         function cargarTablaContratos() {
             var tbody = document.getElementById('contratosTableBody');
             var stats = document.getElementById('contratosStats');
@@ -17295,6 +17296,7 @@ function tierAcomp(nombre) {
             container.innerHTML = html;
         }
 
+        window.filtrarSemanas = filtrarSemanas;   // para el selector de semanas
         function filtrarSemanas() {
             const filtro = document.getElementById('filtroSemanas').value;
             const infoBadge = document.getElementById('infoBadge');
