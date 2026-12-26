@@ -6705,6 +6705,38 @@
             });
         }
 
+        // ── Noche → mañana: quien termina un operativo en la noche no va a uno en la mañana siguiente ──
+        // Termina en la noche: inicia desde las 18:00, termina desde las 20:00 o cruza la medianoche.
+        // Mañana: inicia antes de las 12:00.
+        function _minutos(h) { var m = /^\s*(\d{1,2}):(\d{2})/.exec(h || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; }
+        function _horasOp(op) {
+            var p = op.horario ? String(op.horario).split(' - ') : [];
+            return [op.horaInicio || p[0] || '', op.horaFin || p[1] || ''];
+        }
+        function terminaDeNoche(horaIni, horaFin) {
+            var a = _minutos(horaIni), b = _minutos(horaFin);
+            if (a === null) return false;
+            return a >= 18 * 60 || (b !== null && (b <= a || b >= 20 * 60));
+        }
+        function esDeManana(horaIni) { var a = _minutos(horaIni); return a !== null && a < 12 * 60; }
+        function chocaNocheManana(san, fecha, horaIni, horaFin) {
+            var man = esDeManana(horaIni), noche = terminaDeNoche(horaIni, horaFin);
+            if (!man && !noche) return false;
+            var ant = _fechaMasDias(fecha, -1), sig = _fechaMasDias(fecha, 1);
+            return operativos.some(function(op) {
+                if ((op.estado || '').toUpperCase() === 'CANCELADO' || esReunionOCapacitacion(op.tipoIVC)) return false;
+                var h = _horasOp(op);
+                var choca = (man && op.fecha === ant && terminaDeNoche(h[0], h[1])) || (noche && op.fecha === sig && esDeManana(h[0]));
+                return choca && _asignadosOp(op).some(function(a) { return a.san === san; });
+            });
+        }
+        // Supervisores: tampoco se sugieren si tienen restricción, descanso o vienen de un nocturno
+        function puedeSugerirse(nombre, fecha, horaIni, horaFin) {
+            return !verificarRestriccion(nombre, fecha, horaIni, horaFin).bloqueado &&
+                   !estaEnDescanso(nombre, fecha).enDescanso &&
+                   !chocaNocheManana(sanitize(nombre), fecha, horaIni, horaFin);
+        }
+
         // Los profesionales están designados por área: el tipo de operativo define de qué equipo salen.
         // Devuelve Set de nombres (sanitizados) del equipo, o null si el tipo no tiene área definida.
         function profesionalesDeArea(tipo) {
@@ -6810,6 +6842,7 @@ function tierAcomp(nombre) {
                     if (soloRefArea ? !esReferenteArea(p.nombre) : esReferente(p.nombre)) return false;
                     if (ocupadosHoy.has(san) || enReaccionSemana.has(san)) return false;
                     if (formNocturno && tieneNocturnoVecino(san, fecha)) return false;
+                    if (chocaNocheManana(san, fecha, horaIni, (document.getElementById('horaFin') || {}).value || '')) return false;
                     var b = verificarRestriccion(p.nombre, fecha, horaIni, (document.getElementById('horaFin') ? document.getElementById('horaFin').value : ''));
                     if (b.bloqueado) return false;
                     var ds = estaEnDescanso(p.nombre, fecha);
@@ -6918,7 +6951,8 @@ function tierAcomp(nombre) {
             var tipoSel = tipoEfectivoOperativo();
             if (!fecha || !tipoSel) return;
             if (esSupervision(tipoSel)) {
-                personalSeleccionado.profesional = SUPERVISORES.map(function(nom) {
+                var _hf = (document.getElementById('horaFin') || {}).value || '';
+                personalSeleccionado.profesional = SUPERVISORES.filter(function(nom) { return puedeSugerirse(nom, fecha, horaIni, _hf); }).map(function(nom) {
                     return (personalData.profesional || []).find(function(x) { return sanitize(x.nombre) === sanitize(nom); }) || { nombre: nom, celular: '' };
                 });
                 personalSeleccionado.gestor = []; personalSeleccionado.tecnico = [];
@@ -6978,6 +7012,7 @@ function tierAcomp(nombre) {
                     if (SOLO_REACCION.indexOf(san) >= 0) return false;
                     if (ocupadosHoy.has(san)) return false;
                     if (formNocturno && tieneNocturnoVecino(san, fecha)) return false;
+                    if (chocaNocheManana(san, fecha, horaIni, (document.getElementById('horaFin') || {}).value || '')) return false;
                     if (verificarRestriccion(p.nombre, fecha, horaIni, (document.getElementById('horaFin') ? document.getElementById('horaFin').value : '')).bloqueado) return false;
                     var ds = estaEnDescanso(p.nombre, fecha);
                     if (ds && ds.enDescanso) return false;
@@ -7867,7 +7902,10 @@ function tierAcomp(nombre) {
         // Las restricciones por franja horaria dependen de la hora: refrescar también al cambiarla
         ['horaInicio','horaFin'].forEach(function(id) {
             var el = document.getElementById(id);
-            if (el) el.addEventListener('change', function() { window._refrescarListasPersonal(); });
+            if (el) el.addEventListener('change', function() {
+                if (window._sugFormPendiente) _autoPersonalSiAplica();   // la sugerencia sin aprobar se rehace con la hora nueva
+                window._refrescarListasPersonal();
+            });
         });
         document.getElementById('filterEstado').addEventListener('change', aplicarFiltrosGlobales);
 
@@ -8198,7 +8236,8 @@ function tierAcomp(nombre) {
                     var rc = _esReaccionTipo(op.tipoIVC);
                     var mv = !rc && sanitize(op.tipoIVC).indexOf('MOVILIDAD') >= 0;
                     var nc = eq && _opNocturno(op);
-                    _asignadosOp(op).forEach(function(a) { asigs.push({ san: a.san, fecha: op.fecha, eq: eq, reac: rc, mov: mv, noc: nc, opId: op.id }); });
+                    var hh0 = _horasOp(op), tn = eq && terminaDeNoche(hh0[0], hh0[1]), mn = eq && esDeManana(hh0[0]);
+                    _asignadosOp(op).forEach(function(a) { asigs.push({ san: a.san, fecha: op.fecha, eq: eq, reac: rc, mov: mv, noc: nc, noche: tn, man: mn, opId: op.id }); });
                 });
                 var pendientes = vivos.filter(function(op) {
                     if (op.fecha < hoy) return false;
@@ -8263,6 +8302,7 @@ function tierAcomp(nombre) {
                         var esMov = !esReac && t.indexOf('MOVILIDAD') >= 0;
                         var altArea = esMov ? equipoSan('espacio') : null; // desborde de movilidad → espacio público
                         var noc = _opNocturno(op);
+                        var hs = _horasOp(op), primero = slots.length;
                         var adic = !esReac && esOperativoAdicional(op.tipoIVC); // adicionales: gestor O técnico
                         for (var i = 0; i < faltaP; i++) slots.push({ op: op, tipo: 'P', reac: esReac, area: areaProf, equipo: equipo, mov: esMov, altArea: altArea, noc: noc });
                         for (var j = 0; j < faltaG; j++) slots.push({ op: op, tipo: 'G', reac: esReac, adic: adic, area: null, equipo: equipo, noc: noc });
@@ -8270,6 +8310,7 @@ function tierAcomp(nombre) {
                         for (var kr = 0; kr < faltaR; kr++) slots.push({ op: op, tipo: 'R', reac: true, area: null, equipo: equipo, noc: noc });
                         for (var kt = 0; kt < faltaT; kt++) slots.push({ op: op, tipo: 'T', reac: true, area: null, equipo: equipo, noc: noc });
                         for (var ka = 0; ka < faltaAny; ka++) slots.push({ op: op, tipo: 'ANY', reac: true, area: null, equipo: equipo, noc: noc });
+                        for (var q = primero; q < slots.length; q++) { slots[q].noche = terminaDeNoche(hs[0], hs[1]); slots[q].man = esDeManana(hs[0]); }
                     });
                     if (!slots.length) return;
 
@@ -8296,7 +8337,7 @@ function tierAcomp(nombre) {
                                     if (slot.altArea && slot.altArea.has(san)) alt = true; else return;
                                 }
                                 var fuera = !!(slot.equipo && !slot.equipo.has(san)); // reacción: se completa a 5 con otros si el equipo no alcanza
-                                if (verificarRestriccion(p.nombre, slot.op.fecha, slot.op.horaInicio || '', slot.op.horaFin || '').bloqueado) return;
+                                if (verificarRestriccion(p.nombre, slot.op.fecha, _horasOp(slot.op)[0], _horasOp(slot.op)[1]).bloqueado) return;
                                 var ds = estaEnDescanso(p.nombre, slot.op.fecha);
                                 if (ds && ds.enDescanso) return;
                                 lista.push({ p: p, cat: par[0], san: san, fuera: fuera, alt: alt, tier: tierAcomp(p.nombre) });
@@ -8314,7 +8355,7 @@ function tierAcomp(nombre) {
                     });
 
                     // 3) Estado de la semana
-                    var W = {}, V = {}, U = {}, occ = {}, reacSem = {}, movSem = {}, nocDias = {};
+                    var W = {}, V = {}, U = {}, occ = {}, reacSem = {}, movSem = {}, nocDias = {}, nocheDias = {}, manDias = {};
                     var d0 = new Date(sem[0] + 'T12:00:00'); d0.setDate(d0.getDate() - ROTACION_VENTANA_DIAS);
                     var d1 = new Date(sem[1] + 'T12:00:00'); d1.setDate(d1.getDate() + ROTACION_VENTANA_DIAS);
                     var v0 = iso(d0), v1 = iso(d1);
@@ -8323,6 +8364,8 @@ function tierAcomp(nombre) {
                         if (a.reac && a.fecha >= sem[0] && a.fecha <= sem[1]) reacSem[a.san] = true;
                         if (a.mov && a.fecha >= sem[0] && a.fecha <= sem[1]) movSem[a.san] = (movSem[a.san] || 0) + 1;
                         if (a.noc) (nocDias[a.san] = nocDias[a.san] || {})[a.fecha] = true;
+                        if (a.noche) (nocheDias[a.san] = nocheDias[a.san] || {})[a.fecha] = true;
+                        if (a.man) (manDias[a.san] = manDias[a.san] || {})[a.fecha] = true;
                         if (!a.eq) return;
                         if (a.fecha >= sem[0] && a.fecha <= sem[1]) W[a.san] = (W[a.san] || 0) + 1;
                         if (a.fecha >= v0 && a.fecha <= v1) V[a.san] = (V[a.san] || 0) + 1;
@@ -8333,6 +8376,8 @@ function tierAcomp(nombre) {
                         if (slot.reac && reacSem[san]) return false;
                         if (slot.mov && (movSem[san] || 0) >= MAX_MOVILIDAD_SEMANA) return false;
                         if (slot.noc && nocDias[san] && (nocDias[san][_fechaMasDias(slot.op.fecha, -1)] || nocDias[san][_fechaMasDias(slot.op.fecha, 1)])) return false;
+                        if (slot.man && nocheDias[san] && nocheDias[san][_fechaMasDias(slot.op.fecha, -1)]) return false;
+                        if (slot.noche && manDias[san] && manDias[san][_fechaMasDias(slot.op.fecha, 1)]) return false;
                         return true;
                     }
                     function cmp(x, y) {
@@ -8363,6 +8408,8 @@ function tierAcomp(nombre) {
                         if (slot.reac) reacSem[c.san] = true;
                         if (slot.mov) movSem[c.san] = (movSem[c.san] || 0) + 1;
                         if (slot.noc) (nocDias[c.san] = nocDias[c.san] || {})[slot.op.fecha] = true;
+                        if (slot.noche) (nocheDias[c.san] = nocheDias[c.san] || {})[slot.op.fecha] = true;
+                        if (slot.man) (manDias[c.san] = manDias[c.san] || {})[slot.op.fecha] = true;
                         hechos.push({ slot: slot, c: c });
                     });
 
@@ -8392,6 +8439,8 @@ function tierAcomp(nombre) {
                                 if (sl.mov) movSem[xs] = Math.max(0, (movSem[xs] || 1) - 1);
                                 if (sl.noc && nocDias[xs]) delete nocDias[xs][sl.op.fecha];
                                 if (sl.noc) (nocDias[z] = nocDias[z] || {})[sl.op.fecha] = true;
+                                if (sl.noche) { if (nocheDias[xs]) delete nocheDias[xs][sl.op.fecha]; (nocheDias[z] = nocheDias[z] || {})[sl.op.fecha] = true; }
+                                if (sl.man) { if (manDias[xs]) delete manDias[xs][sl.op.fecha]; (manDias[z] = manDias[z] || {})[sl.op.fecha] = true; }
                                 W[z] = (W[z] || 0) + 1; V[z] = (V[z] || 0) + 1;
                                 (occ[sl.op.fecha] = occ[sl.op.fecha] || {})[z] = true;
                                 if (sl.reac) reacSem[z] = true;
@@ -8408,7 +8457,7 @@ function tierAcomp(nombre) {
                         var id = h.slot.op.id;
                         var o = res[id] = res[id] || { profesional: [], gestor: [], tecnico: [] };
                         o[h.c.cat].push(h.c.p);
-                        asigs.push({ san: h.c.san, fecha: h.slot.op.fecha, eq: true, reac: h.slot.reac, mov: !!h.slot.mov, noc: !!h.slot.noc, opId: id });
+                        asigs.push({ san: h.c.san, fecha: h.slot.op.fecha, eq: true, reac: h.slot.reac, mov: !!h.slot.mov, noc: !!h.slot.noc, noche: !!h.slot.noche, man: !!h.slot.man, opId: id });
                     });
                 });
                 // Supervisión: solo van Alejandro Fernandez y el Coronel Wilson Vergara
@@ -8418,7 +8467,7 @@ function tierAcomp(nombre) {
                     _asignadosOp(op).forEach(function(a) { ya[a.san] = true; });
                     SUPERVISORES.forEach(function(nom) {
                         var san = sanitize(nom);
-                        if (ya[san]) return;
+                        if (ya[san] || !puedeSugerirse(nom, op.fecha, _horasOp(op)[0], _horasOp(op)[1])) return;
                         var per = (personalData.profesional || []).find(function(x) { return sanitize(x.nombre) === san; }) || { nombre: nom, celular: '' };
                         var o = res[op.id] = res[op.id] || { profesional: [], gestor: [], tecnico: [] };
                         o.profesional.push(per);
@@ -14568,7 +14617,7 @@ function tierAcomp(nombre) {
         var _restriccionesDB = {};
         var _diasNoDispDB = {};
         // Descanso de fin de año (lo llena el aplicativo "Descanso fin de año")
-        var _descansoSel = {}, _descansoAj = {};
+        var _descansoSel = {}, _descansoAj = {}, _descansoDias = {};
         var _DESC_SEM = {
             1: { ini: '2026-12-24', fin: '2026-12-30', txt: '24 al 30 de diciembre' },
             2: { ini: '2026-12-31', fin: '2027-01-05', txt: '31 de diciembre al 5 de enero' }
@@ -14583,14 +14632,15 @@ function tierAcomp(nombre) {
         }
         onValue(ref(database, 'descanso_fin_anio/selecciones'), function(snap) { _descansoSel = snap.exists() ? snap.val() : {}; _descansoRefrescar(); });
         onValue(ref(database, 'descanso_fin_anio/ajustes'), function(snap) { _descansoAj = snap.exists() ? snap.val() : {}; _descansoRefrescar(); });
+        onValue(ref(database, 'descanso_fin_anio/dias'), function(snap) { _descansoDias = snap.exists() ? snap.val() : {}; _descansoRefrescar(); });
         // Semana de descanso de una persona: 1, 2, 0 (sin descanso) o null
         function _semanaDescanso(nombre) {
             var key = String(nombre || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]/gi, '_');
-            var aj = _descansoAj && _descansoAj[key];
+            var aj = _descansoAj && (_descansoAj[key] || _descansoAj['X_' + key]);
             if (aj && aj.semana !== undefined && aj.semana !== null) return Number(aj.semana);
             var fijo = _DESC_FIJOS[sanitize(nombre)];
             if (fijo) return fijo;
-            var s = _descansoSel && _descansoSel[key];
+            var s = _descansoSel && (_descansoSel[key] || _descansoSel['X_' + key]);
             if (s && (s.semana === 1 || s.semana === 2)) return s.semana;
             return null;
         }
@@ -14613,6 +14663,7 @@ function tierAcomp(nombre) {
                 try {
                     if (typeof renderizarOpciones !== 'function') return;
                     ['profesional','gestor','tecnico'].forEach(function(c) { renderizarOpciones(c); });
+                    if (operativos.length) aplicarFiltrosGlobales();   // rehace las sugerencias en azul de la tabla
                 } catch (e) { console.warn('refrescar listas:', e); }
             }, 150);
         };
@@ -14687,10 +14738,13 @@ function tierAcomp(nombre) {
                 }
                 if (rest.franjas && rest.franjas.length > 0 && horaInicio) {
                     var _a = _minHHMM(horaInicio), _b = _minHHMM(horaFin);
-                    if (_b === null || _b <= _a) _b = _a + 1;   // sin hora fin válida: solo el inicio
+                    if (_b === null) _b = _a + 1;   // sin hora fin: solo el inicio
+                    else if (_b <= _a) _b += 1440;  // cruza la medianoche
                     for (var i = 0; i < rest.franjas.length; i++) {
                         var fr = rest.franjas[i];
-                        if (fr.ini && fr.fin && _a < _minHHMM(fr.fin) && _b > _minHHMM(fr.ini)) {
+                        var _fi = _minHHMM(fr.ini), _ff = _minHHMM(fr.fin);
+                        if (_ff !== null && _ff <= _fi) _ff += 1440;
+                        if (fr.ini && fr.fin && [-1440, 0, 1440].some(function(o) { return _a < _ff + o && _b > _fi + o; })) {
                             return { bloqueado: true, motivo: 'Restricción en horario ' + fr.ini + '-' + fr.fin + (rest.observacion ? ' (' + rest.observacion + ')' : '') };
                         }
                     }
@@ -14722,6 +14776,13 @@ function tierAcomp(nombre) {
         // Verifica si una persona está en semana de DESCANSO para una fecha dada
         function estaEnDescanso(nombre, fecha) {
             if (!nombre || !fecha) return { enDescanso: false, motivo: '' };
+            var key = String(nombre).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]/gi, '_');
+            // Días fijados a mano por el administrador: mandan sobre la semana ('X_' = persona que se agregó sola)
+            var man = _descansoDias[key] || _descansoDias['X_' + key];
+            if (man) {
+                var lista = man.dias ? Object.values(man.dias) : [];
+                return lista.indexOf(fecha) >= 0 ? { enDescanso: true, motivo: 'Descanso asignado por el administrador' } : { enDescanso: false, motivo: '' };
+            }
             var w = _semanaDescanso(nombre);
             if (w === 1 || w === 2) {
                 var s = _DESC_SEM[w];
@@ -15702,6 +15763,8 @@ function tierAcomp(nombre) {
                 var d = new Date(base.getTime()); d.setDate(base.getDate() + k);
                 var iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
                 var dow = d.getDay(), items = [];
+                var desc = estaEnDescanso(nombre, iso);
+                if (desc.enDescanso) items.push({ i: '😴', t: desc.motivo });
                 if (fijos.indexOf(dow) >= 0) items.push({ i: '🔒', t: 'Restricción fija' + obs });
                 if (repDias.indexOf(NOM[dow]) >= 0) items.push({ i: '📋', t: 'No disponible' + (rep.motivo ? ' (' + rep.motivo + ')' : ' (disponibilidad semanal)') });
                 if (cfg && cfg[dow]) {
