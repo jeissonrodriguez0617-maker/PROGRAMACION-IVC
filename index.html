@@ -7581,7 +7581,7 @@ function tierAcomp(nombre) {
                     const optionIndex = parseInt(option.dataset.index);
                     const data = personalData[categoria];
                     const person = data[optionIndex];
-                    if (person.nombre === nombre) {
+                    if (person && person.nombre === nombre) {   // la opción "Todos" no es una persona
                         option.classList.remove('selected');
                     }
                 });
@@ -13506,7 +13506,7 @@ function tierAcomp(nombre) {
                             </div>
                         </div>
                         ${op.observaciones ? '<div style="margin-top: 1rem; padding: 0.75rem; background: #f8fafc; border-radius: 6px;"><div class="timeline-event-label">Observaciones</div><div style="font-size: 0.85rem; color: var(--text-primary); margin-top: 0.25rem;">' + op.observaciones + '</div></div>' : ''}
-                        <div class="actions" style="margin-top: 1rem; justify-content: flex-end;">
+                        <div class="actions" style="margin-top: 1rem; justify-content: flex-end;" onclick="event.stopPropagation()">
                             <button class="action-btn" style="background: var(--accent);" onclick="event.stopPropagation(); window.openEntregablesModal('${op.id}')">📋 Entregables</button>
                             <button class="action-btn adm-only" style="background:#0ea5e9;" onclick="window.abrirActa('${op.id}')">📝 Acta</button>
                             <button class="action-btn adm-only" style="background:#7c3aed;" onclick="window.duplicarOperativo('${op.id}')">📋 Duplicar</button>
